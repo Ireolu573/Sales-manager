@@ -1,8 +1,24 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
+
+// Vercel rewrites these routes to app.html in production. Vite's dev-server
+// fallback otherwise returns the marketing index.html, so opening /login or
+// /register locally never mounts the React application.
+const appRouteFallback = (): Plugin => ({
+  name: 'app-route-fallback',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const requestUrl = new URL(req.url || '/', 'http://localhost')
+      if (/^\/(?:app(?:\/.*)?|login|register|owner)$/.test(requestUrl.pathname)) {
+        req.url = `/app.html${requestUrl.search}`
+      }
+      next()
+    })
+  },
+})
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -15,6 +31,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     react(),
+    appRouteFallback(),
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: 'autoUpdate',

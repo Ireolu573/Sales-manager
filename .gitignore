@@ -11,4 +11,5 @@ supabase/*
 *.sql
 !supabase/migrations/*.sql
 test
+.env.example
                 

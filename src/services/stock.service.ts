@@ -7,6 +7,8 @@ export interface InsertStockDTO {
   cost_price: number
   stock_date: string
   unit_label?: string
+  /** Number of base units represented by one recorded unit. */
+  base_unit_quantity?: number
   notes?: string | null
   product_id?: string | null
 }
@@ -189,10 +191,16 @@ export class StockService {
   }
 
   static async addStockRecord(record: InsertStockDTO, tenantId: string, userId: string): Promise<StockRecord> {
+    // Keep this legacy service path consistent with insertStockRecord() and the
+    // COGS calculation in record_sales_transaction. Do not spread
+    // base_unit_quantity into the database payload: it is an input-only value.
+    const { base_unit_quantity = 1, ...stockRecord } = record
     const { data, error } = await supabase
       .from('stock_records')
       .insert({
-        ...record,
+        ...stockRecord,
+        base_quantity: record.quantity * base_unit_quantity,
+        base_cost: record.quantity * record.cost_price,
         tenant_id: tenantId,
         user_id: userId,
       })

@@ -285,15 +285,17 @@ export default function Dashboard() {
           ))}
         </nav>
         <div className="border-t border-border p-4">
-          <button
-            type="button"
-            onClick={() => isAdmin ? switchTab('settings') : setShowMenu(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Open settings"
-          >
-            <Settings size={18} />
-            <span>Settings</span>
-          </button>
+          {!isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowMenu(true)}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Open settings"
+            >
+              <Settings size={18} />
+              <span>Settings</span>
+            </button>
+          )}
           <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/70 p-3">
             <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-destructive'}`} />
             <span className="text-xs font-medium text-muted-foreground">{online ? 'Connected' : 'Offline mode'}</span>

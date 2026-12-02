@@ -16,9 +16,10 @@ interface Props {
   userId: string
   tenantId: string
   isAdmin: boolean
+  initialProductId?: string | null
 }
 
-export function StockForm({ userId, tenantId, isAdmin }: Props) {
+export function StockForm({ userId, tenantId, isAdmin, initialProductId }: Props) {
   const { toast } = useToast()
   const [products, setProducts] = useState<Product[]>([])
   const [records, setRecords] = useState<StockRecord[]>([])
@@ -48,6 +49,18 @@ export function StockForm({ userId, tenantId, isAdmin }: Props) {
     getProductsForTenant(tenantId).then(({ data }) => { if (data) setProducts(data) })
     fetchRecords()
   }, [userId, tenantId])
+
+  useEffect(() => {
+    if (initialProductId && products.length > 0) {
+      const prod = products.find(p => p.id === initialProductId)
+      if (prod) {
+        setProductId(prod.id)
+        if (prod.product_units?.length) {
+          setSelectedUnit(prod.product_units[0])
+        }
+      }
+    }
+  }, [initialProductId, products])
 
   const handleProductChange = (id: string) => {
     setProductId(id)
