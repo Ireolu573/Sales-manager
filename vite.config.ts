@@ -35,6 +35,10 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        navigateFallback: '/app.html',
+        navigateFallbackDenylist: [/^\/$/],
+      },
       manifest: {
         name: 'AgriLedger',
         short_name: 'AgriLedger',
