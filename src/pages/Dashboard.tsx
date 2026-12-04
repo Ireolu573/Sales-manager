@@ -1,5 +1,5 @@
 import { useState, lazy, Suspense, useEffect, useCallback } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import type { Tab, Permissions } from '@/lib/types'
 import { supabase } from '@/integrations/supabase/client'
@@ -230,7 +230,7 @@ export default function Dashboard() {
   }
   const queuedCount = getQueueLength()
 
-  // ── Early returns (guards) — hooks are all done above ─────────────────────
+  // ── Early returns (guards) ──
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background">
@@ -240,7 +240,7 @@ export default function Dashboard() {
     )
   }
 
-  if (!user) return <AuthPage company={company} />
+  if (!user) return <Navigate to="/login" replace />
 
   if (showBusinessRegistration) {
     return (

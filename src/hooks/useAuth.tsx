@@ -88,32 +88,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const clearLocalSession = async () => {
+    try {
+      await supabase.auth.signOut({ scope: 'local' })
+    } catch (err) {
+      console.error('Unable to clear local auth session:', err)
+    }
+  }
+
+  const isRetryableAuthError = (error: { name?: string; status?: number }) => {
+    const status = Number(error.status ?? 0)
+    return error.name === 'AuthRetryableFetchError' || status === 0 || status >= 500
+  }
+
+  const resetSignedOutState = () => {
+    setUser(null)
+    setIsAdmin(false)
+    setTenantId(null)
+    setPermissions(DEFAULT_PERMS)
+    setShowBusinessRegistration(false)
+    setLoading(false)
+  }
+
   useEffect(() => {
     let cancelled = false
+    let authEpoch = 0
 
-    const initializeSession = async () => {
-      if (window.location.pathname === '/login') {
-        await supabase.auth.signOut()
-        if (cancelled) return
+    // Drive auth from onAuthStateChange only. Pairing it with getSession() plus
+    // a /login signOut() raced INITIAL_SESSION against SIGNED_OUT and could
+    // restore a stale user, hang on loading, or wipe a brand-new sign-in.
+    // Defer other auth methods: calling them inside this callback can deadlock.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (cancelled) return
+      const epoch = ++authEpoch
+
+      if (!session?.user) {
+        resetSignedOutState()
+        return
       }
 
-      const { data } = await supabase.auth.getSession()
-      if (cancelled) return
+      setUser(session.user)
 
-      const u = data.session?.user ?? null
-      setUser(u)
-      if (u) await fetchProfile(u.id)
-      else setLoading(false)
-    }
+      const loadProfile = () => {
+        void fetchProfile(session.user.id)
+      }
 
-    void initializeSession()
+      if (event === 'INITIAL_SESSION' && typeof navigator !== 'undefined' && navigator.onLine) {
+        window.setTimeout(() => {
+          void (async () => {
+            const { error } = await supabase.auth.getUser()
+            if (cancelled || epoch !== authEpoch) return
+            if (error && !isRetryableAuthError(error)) {
+              await clearLocalSession()
+              if (!cancelled && epoch === authEpoch) resetSignedOutState()
+              return
+            }
+            loadProfile()
+          })()
+        }, 0)
+        return
+      }
 
-    // Listen for auth state changes (handles web OAuth redirect)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
-      const u = session?.user ?? null
-      setUser(u)
-      if (u) void fetchProfile(u.id)
-      else { setIsAdmin(false); setLoading(false) }
+      loadProfile()
     })
 
     // Handle deep link redirect on Android/iOS

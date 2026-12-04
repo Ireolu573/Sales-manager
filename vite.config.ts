@@ -7,14 +7,24 @@ import { VitePWA } from "vite-plugin-pwa";
 // Vercel rewrites these routes to app.html in production. Vite's dev-server
 // fallback otherwise returns the marketing index.html, so opening /login or
 // /register locally never mounts the React application.
+const rewriteAppRoutes = (req: { url?: string }) => {
+  const requestUrl = new URL(req.url || '/', 'http://localhost')
+  if (/^\/(?:app(?:\/.*)?|login|register|owner)$/.test(requestUrl.pathname)) {
+    req.url = `/app.html${requestUrl.search}`
+  }
+}
+
 const appRouteFallback = (): Plugin => ({
   name: 'app-route-fallback',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      const requestUrl = new URL(req.url || '/', 'http://localhost')
-      if (/^\/(?:app(?:\/.*)?|login|register|owner)$/.test(requestUrl.pathname)) {
-        req.url = `/app.html${requestUrl.search}`
-      }
+      rewriteAppRoutes(req)
+      next()
+    })
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      rewriteAppRoutes(req)
       next()
     })
   },
@@ -36,8 +46,18 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff2,webmanifest}', 'app.html'],
         navigateFallback: '/app.html',
-        navigateFallbackDenylist: [/^\/$/],
+        navigateFallbackAllowlist: [
+          /^\/app(?:\/.*)?$/,
+          /^\/login$/,
+          /^\/register$/,
+          /^\/owner$/,
+        ],
+        navigateFallbackDenylist: [/^\/$/, /^\/index\.html$/],
       },
       manifest: {
         name: 'AgriLedger',

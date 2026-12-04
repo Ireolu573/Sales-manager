@@ -1,8 +1,43 @@
 import { supabase } from '@/integrations/supabase/client'
 
+const APP_SHELL_PATH = /^\/(login|register|app|owner)(\/|$)/
+const SHELL_RECOVERY_KEY = 'agriledger-app-shell-recovery'
+
+// A stale service worker can serve this marketing document for /login.
+// Unregister it and reload once so Vercel can return app.html for app routes.
+async function recoverAppShellIfNeeded() {
+  if (typeof window === 'undefined' || !APP_SHELL_PATH.test(window.location.pathname)) {
+    return false
+  }
+
+  if (sessionStorage.getItem(SHELL_RECOVERY_KEY) === '1') {
+    return false
+  }
+
+  sessionStorage.setItem(SHELL_RECOVERY_KEY, '1')
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map((registration) => registration.unregister()))
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.map((key) => caches.delete(key)))
+    }
+  } catch (error) {
+    console.error('Unable to clear stale application caches:', error)
+  }
+
+  window.location.reload()
+  return true
+}
+
 // Keep the supplied marketing website public at "/". Only visitors with an
 // active Supabase session should be sent straight into the application.
 async function redirectSignedInVisitors() {
+  if (await recoverAppShellIfNeeded()) return
+
   try {
     const { data, error } = await supabase.auth.getSession()
 
