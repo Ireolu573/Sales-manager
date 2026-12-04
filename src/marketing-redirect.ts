@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client'
 
 const APP_SHELL_PATH = /^\/(login|register|app|owner)(\/|$)/
+const SHELL_RECOVERY_VERSION = '2026-12-04-login-shell-v1'
 const SHELL_RECOVERY_KEY = 'agriledger-app-shell-recovery'
 
 // A stale service worker can serve this marketing document for /login.
@@ -10,11 +11,11 @@ async function recoverAppShellIfNeeded() {
     return false
   }
 
-  if (sessionStorage.getItem(SHELL_RECOVERY_KEY) === '1') {
+  if (localStorage.getItem(SHELL_RECOVERY_KEY) === SHELL_RECOVERY_VERSION) {
     return false
   }
 
-  sessionStorage.setItem(SHELL_RECOVERY_KEY, '1')
+  localStorage.setItem(SHELL_RECOVERY_KEY, SHELL_RECOVERY_VERSION)
 
   try {
     if ('serviceWorker' in navigator) {
