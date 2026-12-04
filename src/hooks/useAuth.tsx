@@ -89,19 +89,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    // Initial session check
-    supabase.auth.getSession().then(({ data }) => {
+    let cancelled = false
+
+    const initializeSession = async () => {
+      if (window.location.pathname === '/login') {
+        await supabase.auth.signOut()
+        if (cancelled) return
+      }
+
+      const { data } = await supabase.auth.getSession()
+      if (cancelled) return
+
       const u = data.session?.user ?? null
       setUser(u)
-      if (u) fetchProfile(u.id)
+      if (u) await fetchProfile(u.id)
       else setLoading(false)
-    })
+    }
+
+    void initializeSession()
 
     // Listen for auth state changes (handles web OAuth redirect)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       const u = session?.user ?? null
       setUser(u)
-      if (u) fetchProfile(u.id)
+      if (u) void fetchProfile(u.id)
       else { setIsAdmin(false); setLoading(false) }
     })
 
@@ -137,7 +148,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
     }
 
-    return () => subscription.unsubscribe()
+    return () => {
+      cancelled = true
+      subscription.unsubscribe()
+    }
   }, [])
 
   const refreshProfile = () => {
