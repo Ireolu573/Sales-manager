@@ -194,7 +194,9 @@ export default function Dashboard() {
   }
 
   useEffect(() => {
-    if (user && (location.pathname === '/login' || location.pathname === '/register')) {
+    if (location.pathname === '/login') {
+      void supabase.auth.signOut()
+    } else if (user && location.pathname === '/register') {
       navigate('/app', { replace: true })
     }
   }, [user, location.pathname, navigate])
