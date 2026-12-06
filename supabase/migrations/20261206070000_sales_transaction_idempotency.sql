@@ -29,11 +29,11 @@ CREATE POLICY "Users can view their own sales_transactions"
 REVOKE ALL ON public.sales_transactions FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.sales_transactions TO authenticated;
 
+LOCK TABLE public.sales IN SHARE MODE;
+
 CREATE INDEX IF NOT EXISTS sales_tenant_transaction_idx
   ON public.sales (tenant_id, transaction_id)
   WHERE transaction_id IS NOT NULL;
-
-LOCK TABLE public.sales IN SHARE MODE;
 
 DO $$
 DECLARE

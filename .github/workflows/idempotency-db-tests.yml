@@ -71,9 +71,10 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: |
+          set -euo pipefail
           for f in supabase/migrations/*.sql; do
             echo "Applying $f"
-            psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+            psql --single-transaction "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
           done
 
       - name: Run database idempotency integration tests
