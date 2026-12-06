@@ -170,7 +170,9 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
 
       expect(first.rows).toHaveLength(2)
       expect(retry.rows).toHaveLength(2)
-      expect(retry.rows.map((r: { id: string }) => r.id)).toEqual(first.rows.map((r: { id: string }) => r.id))
+      expect(retry.rows.map((r: { id: string }) => r.id).sort()).toEqual(
+        first.rows.map((r: { id: string }) => r.id).sort()
+      )
 
       const soldSum = await client.query(
         'SELECT COALESCE(SUM(base_quantity), 0)::int AS total_sold FROM public.sales WHERE tenant_id = $1 AND transaction_id = $2',
