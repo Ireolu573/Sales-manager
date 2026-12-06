@@ -328,6 +328,10 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       const bulkHistTxnId = `hist-bulk-${randomUUID()}`
 
       await client.query(
+        "SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, false)",
+        [f.userAId]
+      )
+      await client.query(
         `INSERT INTO public.sales(user_id, tenant_id, product_id, item_name, unit_label, quantity, unit_price, sale_date, payment_method, transaction_id, base_quantity)
          VALUES (NULL, $1, $2, 'IdemWidgetA', 'unit', 2, 1000, '2026-12-01', 'cash', $3, 2)`,
         [f.tenantId, f.product1Id, nullUserTxnId]
