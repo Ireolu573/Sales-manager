@@ -75,6 +75,8 @@ export function StaffManagementTable({
   }
 
   const togglePermission = async (member: StaffMember, permKey: keyof Permissions) => {
+    if (updatingMemberId !== null) return
+
     setUpdatingMemberId(member.id)
     const currentPerms: Permissions = member.permissions || DEFAULT_PERMS
     const updatedPerms: Permissions = {
@@ -82,10 +84,10 @@ export function StaffManagementTable({
       [permKey]: !currentPerms[permKey],
     }
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({ permissions: updatedPerms as any })
-      .eq('id', member.id)
+    const { error } = await supabase.rpc('update_staff_permissions', {
+      p_target_user_id: member.id,
+      p_permissions: updatedPerms,
+    })
 
     setUpdatingMemberId(null)
 
@@ -98,13 +100,13 @@ export function StaffManagementTable({
   }
 
   const removeStaffMember = async (memberId: string) => {
+    if (updatingMemberId !== null) return
     if (!confirm('Are you sure you want to remove this staff member from your business?')) return
 
     setUpdatingMemberId(memberId)
-    const { error } = await supabase
-      .from('profiles')
-      .update({ tenant_id: null, permissions: DEFAULT_PERMS as any })
-      .eq('id', memberId)
+    const { error } = await supabase.rpc('remove_staff_member', {
+      p_target_user_id: memberId,
+    })
 
     setUpdatingMemberId(null)
 

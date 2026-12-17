@@ -550,6 +550,11 @@ export type Database = {
         }[]
       }
       is_tenant_admin: { Args: never; Returns: boolean }
+      remove_staff_member: { Args: { p_target_user_id: string }; Returns: undefined }
+      update_staff_permissions: {
+        Args: { p_permissions: Json; p_target_user_id: string }
+        Returns: Json
+      }
       join_business: { Args: { p_invite_code: string }; Returns: string }
       record_credit_payment: {
         Args: {

@@ -24,16 +24,6 @@ interface Props {
 
 const TOTAL_STEPS = 5
 
-// Default permissions for new staff members joining an existing business
-const DEFAULT_STAFF_PERMISSIONS = {
-  can_record_sales: true,
-  can_view_history: true,
-  can_view_stock: false,
-  can_add_stock: false,
-  can_view_analytics: false,
-  can_manage_credit: false,
-}
-
 export default function OnboardingWizard({ userId, email, tenantId, company, onComplete }: Props) {
   // If a tenant already exists, resume at its saved step. Otherwise start at step 1.
   const [step, setStep] = useState(tenantId ? (company.onboarding_step || 2) : 1)
@@ -70,9 +60,9 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { data: tenantId, error } = await supabase.rpc('create_business' as never, {
+      const { data: tenantId, error } = await supabase.rpc('create_business', {
         p_name: companyName, p_app_name: appName, p_brand_color: brandColor, p_logo_emoji: logoEmoji,
-      } as never)
+      })
       if (error || !tenantId) throw error || new Error('Failed to create business')
       setLocalTenantId(tenantId as string)
       setStep(2)
@@ -91,7 +81,7 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { error } = await supabase.rpc('join_business' as never, { p_invite_code: joinCode } as never)
+      const { error } = await supabase.rpc('join_business', { p_invite_code: joinCode })
       if (error) throw error
 
       onComplete()

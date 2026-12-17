@@ -1,7 +1,7 @@
 export type Tab = 'dashboard' | 'record' | 'history' | 'stock' | 'credit' | 'analytics' | 'leaderboard' | 'settings'
 export type PaymentMethod = 'cash' | 'transfer' | 'credit' | 'pos'
 
-export interface Permissions {
+export type Permissions = {
   can_record_sales: boolean
   can_view_history: boolean
   can_view_stock: boolean
@@ -78,7 +78,7 @@ export interface StockRecord {
 export const DEFAULT_PERMS: Permissions = {
   can_record_sales: true,
   can_view_history: true,
-  can_view_stock: true,
+  can_view_stock: false,
   can_add_stock: false,
   can_view_analytics: false,
   can_manage_credit: false,
@@ -91,6 +91,31 @@ export const ADMIN_PERMS: Permissions = {
   can_add_stock: true,
   can_view_analytics: true,
   can_manage_credit: true,
+}
+
+/**
+ * Normalizes a raw permissions payload into a complete Permissions object.
+ * Administrators always resolve to ADMIN_PERMS.
+ */
+export function resolvePermissions(rawPermissions: unknown, isAdmin: boolean): Permissions {
+  if (isAdmin) {
+    return { ...ADMIN_PERMS }
+  }
+
+  if (!rawPermissions || typeof rawPermissions !== 'object' || Array.isArray(rawPermissions)) {
+    return { ...DEFAULT_PERMS }
+  }
+
+  const raw = rawPermissions as Record<string, unknown>
+
+  return {
+    can_record_sales: typeof raw.can_record_sales === 'boolean' ? raw.can_record_sales : DEFAULT_PERMS.can_record_sales,
+    can_view_history: typeof raw.can_view_history === 'boolean' ? raw.can_view_history : DEFAULT_PERMS.can_view_history,
+    can_view_stock: typeof raw.can_view_stock === 'boolean' ? raw.can_view_stock : DEFAULT_PERMS.can_view_stock,
+    can_add_stock: typeof raw.can_add_stock === 'boolean' ? raw.can_add_stock : DEFAULT_PERMS.can_add_stock,
+    can_view_analytics: typeof raw.can_view_analytics === 'boolean' ? raw.can_view_analytics : DEFAULT_PERMS.can_view_analytics,
+    can_manage_credit: typeof raw.can_manage_credit === 'boolean' ? raw.can_manage_credit : DEFAULT_PERMS.can_manage_credit,
+  }
 }
 
 export const DEFAULT_COMPANY: CompanySettings = {

@@ -133,9 +133,9 @@ export class StockService {
   }
 
   static async getInventorySummary(tenantId: string): Promise<Record<string, InventorySummary>> {
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('get_inventory_summary' as never, {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('get_inventory_summary', {
       p_tenant_id: tenantId,
-    } as never)
+    })
 
     if (!rpcErr && Array.isArray(rpcData)) {
       const summary: Record<string, InventorySummary> = {}

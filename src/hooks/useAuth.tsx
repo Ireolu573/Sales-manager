@@ -2,11 +2,15 @@ import { useState, useEffect, createContext, useContext, type ReactNode } from '
 import { supabase } from '@/integrations/supabase/client'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
 import type { User } from '@supabase/supabase-js'
 import { Permissions, CompanySettings, DEFAULT_PERMS, ADMIN_PERMS, DEFAULT_COMPANY } from '@/lib/types'
+import { parseNativeAuthCallback } from '@/lib/auth-redirects'
 
 interface AuthContextType {
   user: User | null
+  isPasswordRecovery: boolean
+  clearPasswordRecovery: () => void
   isAdmin: boolean
   loading: boolean
   permissions: Permissions
@@ -16,6 +20,85 @@ interface AuthContextType {
   setShowBusinessRegistration: (v: boolean) => void
   refreshProfile: () => void
   setCompany: (c: CompanySettings) => void
+}
+
+const PASSWORD_RECOVERY_STORAGE_KEY = 'agriledger-password-recovery'
+const PASSWORD_RECOVERY_TTL_MS = 30 * 60 * 1000
+const OFFLINE_PROFILE_PREFIX = 'agriledger-offline-profile-'
+
+function readRecoveryFlag(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const raw = window.localStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY)
+    if (!raw) return false
+    if (raw === 'true') return true
+    const timestamp = Number(raw)
+    if (!Number.isFinite(timestamp) || Date.now() - timestamp > PASSWORD_RECOVERY_TTL_MS) {
+      window.localStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY)
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function writeRecoveryFlag() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, String(Date.now()))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearRecoveryFlag() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+interface CachedProfileSnapshot {
+  tenantId: string | null
+  isAdmin: boolean
+  permissions: Permissions
+  company: CompanySettings
+}
+
+function readOfflineProfile(userId: string): CachedProfileSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(`${OFFLINE_PROFILE_PREFIX}${userId}`)
+    if (!raw) return null
+    return JSON.parse(raw) as CachedProfileSnapshot
+  } catch {
+    return null
+  }
+}
+
+function writeOfflineProfile(userId: string, snapshot: CachedProfileSnapshot) {
+  try {
+    window.localStorage.setItem(`${OFFLINE_PROFILE_PREFIX}${userId}`, JSON.stringify(snapshot))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearOfflineProfiles() {
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i)
+      if (key && key.startsWith(OFFLINE_PROFILE_PREFIX)) {
+        keysToRemove.push(key)
+      }
+    }
+    keysToRemove.forEach((key) => window.localStorage.removeItem(key))
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -28,6 +111,7 @@ export function useAuth() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readRecoveryFlag())
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const [permissions, setPermissions] = useState<Permissions>(DEFAULT_PERMS)
@@ -75,14 +159,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle()
 
       if (companyData) {
-        setCompany(companyData as unknown as CompanySettings)
+        const nextCompany = companyData as unknown as CompanySettings
+        setCompany(nextCompany)
+        writeOfflineProfile(userId, {
+          tenantId: tID,
+          isAdmin: admin,
+          permissions: admin ? ADMIN_PERMS : (profileData?.permissions as unknown as Permissions) || DEFAULT_PERMS,
+          company: nextCompany,
+        })
         // Admin created the tenant but never finished onboarding — resume the wizard.
-        if (admin && (companyData as unknown as CompanySettings).onboarding_complete === false) {
+        if (admin && nextCompany.onboarding_complete === false) {
           setShowBusinessRegistration(true)
         }
+      } else {
+        writeOfflineProfile(userId, {
+          tenantId: tID,
+          isAdmin: admin,
+          permissions: admin ? ADMIN_PERMS : (profileData?.permissions as unknown as Permissions) || DEFAULT_PERMS,
+          company: DEFAULT_COMPANY,
+        })
       }
     } catch (err) {
       console.error('Error fetching profile:', err)
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine
+      const errObj = (err && typeof err === 'object') ? (err as { name?: string; status?: number; message?: string }) : {}
+      const isNetworkFailure =
+        isOffline ||
+        isRetryableAuthError(errObj) ||
+        err instanceof TypeError ||
+        /fetch|network|timeout/i.test(errObj.message || '')
+      if (isNetworkFailure) {
+        const cached = readOfflineProfile(userId)
+        if (cached) {
+          setTenantId(cached.tenantId)
+          setIsAdmin(cached.isAdmin)
+          setPermissions(cached.permissions)
+          setCompany(cached.company)
+        }
+      }
     } finally {
       setLoading(false)
     }
@@ -106,13 +220,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAdmin(false)
     setTenantId(null)
     setPermissions(DEFAULT_PERMS)
+    setCompany(DEFAULT_COMPANY)
     setShowBusinessRegistration(false)
+    clearOfflineProfiles()
     setLoading(false)
   }
 
   useEffect(() => {
     let cancelled = false
     let authEpoch = 0
+    let removeAppUrlListener: (() => void) | undefined
 
     // Drive auth from onAuthStateChange only. Pairing it with getSession() plus
     // a /login signOut() raced INITIAL_SESSION against SIGNED_OUT and could
@@ -122,7 +239,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (cancelled) return
       const epoch = ++authEpoch
 
+      const isResetPath = typeof window !== 'undefined' && window.location.pathname === '/reset-password'
+      const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+      const hashParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.slice(1)) : null
+      const hasRecoveryUrlParams = Boolean(
+        searchParams?.has('code') ||
+        searchParams?.get('type') === 'recovery' ||
+        hashParams?.get('type') === 'recovery'
+      )
+      const hasRecoveryFlag = readRecoveryFlag()
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true)
+        writeRecoveryFlag()
+        window.history.replaceState({}, '', '/reset-password')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      } else if (event === 'SIGNED_IN' && ((isResetPath && hasRecoveryUrlParams) || hasRecoveryFlag)) {
+        setIsPasswordRecovery(true)
+        writeRecoveryFlag()
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false)
+        clearRecoveryFlag()
+      }
+
       if (!session?.user) {
+        const isPendingRecoveryUrl = event === 'INITIAL_SESSION' && isResetPath && hasRecoveryUrlParams
+        if (!isPendingRecoveryUrl) {
+          setIsPasswordRecovery(false)
+          clearRecoveryFlag()
+        }
         resetSignedOutState()
         return
       }
@@ -152,41 +297,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loadProfile()
     })
 
-    // Handle deep link redirect on Android/iOS
-    // When Google OAuth redirects back to com.stepan.salesmanager://login-callback
-    // Capacitor catches it and fires this event with the full URL
+    // Handle OAuth and password-recovery links on Android/iOS (both warm-start and cold-start).
     if (Capacitor.isNativePlatform()) {
-      App.addListener('appUrlOpen', async ({ url }) => {
-        // The URL will look like:
-        // com.stepan.salesmanager://login-callback#access_token=...&refresh_token=...
-        if (url.includes('login-callback')) {
-          // Extract the fragment (everything after #)
-          const fragment = url.split('#')[1]
-          if (fragment) {
-            // Parse the tokens from the URL fragment
-            const params = new URLSearchParams(fragment)
-            const accessToken = params.get('access_token')
-            const refreshToken = params.get('refresh_token')
+      const processedUrls = new Set<string>()
+      const handleNativeCallbackUrl = async (url: string) => {
+        if (processedUrls.has(url)) return
+        processedUrls.add(url)
+        const callback = parseNativeAuthCallback(url)
+        if (!callback) return
+        let authError: { message: string } | null = callback.error ? { message: callback.error } : null
 
-            if (accessToken && refreshToken) {
-              // Set the session manually using the tokens from the deep link
-              const { data, error } = await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken,
-              })
-              if (!error && data.user) {
-                setUser(data.user)
-                fetchProfile(data.user.id)
-              }
+        if (!authError) {
+          if (callback.code) {
+            const result = await supabase.auth.exchangeCodeForSession(callback.code)
+            authError = result.error
+          } else {
+            if (callback.accessToken && callback.refreshToken) {
+              const result = await supabase.auth.setSession({ access_token: callback.accessToken, refresh_token: callback.refreshToken })
+              authError = result.error
+            } else {
+              authError = { message: 'The authentication link is incomplete or expired.' }
             }
           }
         }
+
+        if (authError) {
+          window.history.replaceState({}, '', `${callback.destination}?authError=${encodeURIComponent(authError.message)}`)
+        } else if (callback.destination === '/reset-password') {
+          setIsPasswordRecovery(true)
+          writeRecoveryFlag()
+          window.history.replaceState({}, '', callback.destination)
+        } else {
+          window.history.replaceState({}, '', '/app')
+        }
+        window.dispatchEvent(new PopStateEvent('popstate'))
+        await Browser.close().catch(() => undefined)
+      }
+
+      void App.getLaunchUrl().then(launch => {
+        if (!cancelled && launch?.url) {
+          void handleNativeCallbackUrl(launch.url)
+        }
+      }).catch(() => undefined)
+
+      void App.addListener('appUrlOpen', async ({ url }) => {
+        if (!cancelled) {
+          await handleNativeCallbackUrl(url)
+        }
+      }).then(listener => {
+        if (cancelled) void listener.remove()
+        else removeAppUrlListener = () => { void listener.remove() }
       })
     }
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === PASSWORD_RECOVERY_STORAGE_KEY || event.key === null) {
+        setIsPasswordRecovery(readRecoveryFlag())
+      }
+    }
+    window.addEventListener('storage', handleStorage)
 
     return () => {
       cancelled = true
       subscription.unsubscribe()
+      removeAppUrlListener?.()
+      window.removeEventListener('storage', handleStorage)
     }
   }, [])
 
@@ -196,7 +371,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isAdmin, loading, permissions, company, tenantId,
+      user, isPasswordRecovery, clearPasswordRecovery: () => {
+        setIsPasswordRecovery(false)
+        clearRecoveryFlag()
+      },
+      isAdmin, loading, permissions, company, tenantId,
       showBusinessRegistration, setShowBusinessRegistration,
       refreshProfile, setCompany
     }}>

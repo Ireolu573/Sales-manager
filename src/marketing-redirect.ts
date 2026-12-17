@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client'
 
-const APP_SHELL_PATH = /^\/(login|register|app|owner)(\/|$)/
+const APP_SHELL_PATH = /^\/(login|register|reset-password|app|owner)(\/|$)/
 const SHELL_RECOVERY_VERSION = '2026-12-04-login-shell-v1'
 const SHELL_RECOVERY_KEY = 'agriledger-app-shell-recovery'
 
@@ -27,7 +27,7 @@ async function recoverAppShellIfNeeded() {
       await Promise.all(keys.map((key) => caches.delete(key)))
     }
   } catch (error) {
-    console.error('Unable to clear stale application caches:', error)
+    console.error('Failed.....Unable to clear stale application caches:', error)
   }
 
   window.location.reload()
@@ -50,7 +50,7 @@ async function redirectSignedInVisitors() {
     }
   } catch (error) {
     // If session restoration fails, keep the public website accessible.
-    console.error('Unable to restore authentication session:', error)
+    console.error('Failed.....Unable to restore authentication session:', error)
   }
 
   document.documentElement.style.visibility = 'visible'

@@ -130,17 +130,23 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       }
     })
 
+    async function expectRejects(db: InstanceType<typeof Client>, sql: string, params: unknown[]) {
+      await db.query('SAVEPOINT sp')
+      await expect(db.query(sql, params)).rejects.toThrow()
+      await db.query('ROLLBACK TO SAVEPOINT sp')
+    }
+
     it('rejects non-admin, self-modification, another admin, and cross-tenant updates', async () => {
       const { admin1, admin1b, staff1, staff2 } = await setupTwoTenants()
       await client.query('BEGIN')
       try {
         await setAuthUser(client, staff1)
-        await expect(client.query(`SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [staff1])).rejects.toThrow()
+        await expectRejects(client, `SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [staff1])
 
         await setAuthUser(client, admin1)
-        await expect(client.query(`SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [admin1])).rejects.toThrow()
-        await expect(client.query(`SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [admin1b])).rejects.toThrow()
-        await expect(client.query(`SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [staff2])).rejects.toThrow()
+        await expectRejects(client, `SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [admin1])
+        await expectRejects(client, `SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [admin1b])
+        await expectRejects(client, `SELECT public.update_staff_permissions($1, '{"can_add_stock":true}'::jsonb)`, [staff2])
       } finally {
         await client.query('ROLLBACK')
       }
@@ -151,12 +157,12 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       await client.query('BEGIN')
       try {
         await setAuthUser(client, staff1)
-        await expect(client.query(`SELECT public.remove_staff_member($1)`, [staff1])).rejects.toThrow()
+        await expectRejects(client, `SELECT public.remove_staff_member($1)`, [staff1])
 
         await setAuthUser(client, admin1)
-        await expect(client.query(`SELECT public.remove_staff_member($1)`, [admin1])).rejects.toThrow()
-        await expect(client.query(`SELECT public.remove_staff_member($1)`, [admin1b])).rejects.toThrow()
-        await expect(client.query(`SELECT public.remove_staff_member($1)`, [staff2])).rejects.toThrow()
+        await expectRejects(client, `SELECT public.remove_staff_member($1)`, [admin1])
+        await expectRejects(client, `SELECT public.remove_staff_member($1)`, [admin1b])
+        await expectRejects(client, `SELECT public.remove_staff_member($1)`, [staff2])
 
         await client.query(`SELECT public.remove_staff_member($1)`, [staff1])
 
