@@ -6,6 +6,7 @@
 <link rel="apple-touch-icon" href="/agriledger-icon.svg" />
 <script type="module" src="/src/marketing-redirect.ts"></script>
 </head><body>
+<div class="scroll-prog" id="scrollProg" aria-hidden="true"></div>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -321,6 +322,30 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
 }
 
 /* animations */
+.scroll-prog{position:fixed;top:0;left:0;height:3px;width:100%;background:linear-gradient(90deg,var(--green),var(--leaf));transform-origin:left;transform:scaleX(0);z-index:70;pointer-events:none}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:middle;box-shadow:0 0 0 0 rgba(22,163,74,.55);animation:pulseDot 2s infinite}
+.hs::before{content:"";position:absolute;inset:8% 4% 12%;background:radial-gradient(circle at 60% 45%,rgba(74,222,128,.24),transparent 65%);filter:blur(28px);z-index:0;pointer-events:none;animation:ambientGlow 6s ease-in-out infinite alternate}
+.hs .browser,.hs .ph{position:relative;z-index:1;transition:box-shadow .3s ease}
+.hs .browser:hover{box-shadow:0 36px 84px rgba(15,23,42,.28)}
+.hs .ph{position:absolute}
+.dbars i,.bars i{transform-origin:bottom;animation:barGrow .85s cubic-bezier(.22,1,.36,1) both}
+.dbars i:nth-child(1),.bars i:nth-child(1){animation-delay:.15s}
+.dbars i:nth-child(2),.bars i:nth-child(2){animation-delay:.22s}
+.dbars i:nth-child(3),.bars i:nth-child(3){animation-delay:.29s}
+.dbars i:nth-child(4),.bars i:nth-child(4){animation-delay:.36s}
+.dbars i:nth-child(5),.bars i:nth-child(5){animation-delay:.43s}
+.dbars i:nth-child(6),.bars i:nth-child(6){animation-delay:.5s}
+.dbars i:nth-child(7),.bars i:nth-child(7){animation-delay:.57s}
+.panel.on .pad > *{animation:fadeUp .42s cubic-bezier(.22,1,.36,1) both}
+.panel.on .pad > *:nth-child(2){animation-delay:.06s}
+.panel.on .pad > *:nth-child(3){animation-delay:.12s}
+.panel.on .pad > *:nth-child(4){animation-delay:.18s}
+.vis .wa{animation:floatChip1 5.2s ease-in-out infinite}
+.vis .chip.c1{animation:floatChip1 5.6s ease-in-out infinite}
+.vis .chip.c2{animation:floatChip2 6s ease-in-out infinite}
+.wc .ic,.st .k{transition:transform .25s cubic-bezier(.22,1,.36,1),background .25s ease,color .25s ease}
+.wc:hover .ic{transform:scale(1.08) rotate(-4deg);background:var(--green-soft);border-color:var(--green)}
+.st:hover .k{transform:scale(1.1);background:var(--green)}
 @keyframes headerIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes markIn{from{background-size:0% 100%}to{background-size:100% 100%}}
@@ -331,6 +356,9 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
 @keyframes floatChip2{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
 @keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes panelIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pulseDot{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 7px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+@keyframes ambientGlow{from{opacity:.65;transform:scale(.96)}to{opacity:1;transform:scale(1.04)}}
+@keyframes barGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 
 .reveal{opacity:0;transform:translateY(22px);transition:opacity .6s cubic-bezier(.22,1,.36,1),transform .6s cubic-bezier(.22,1,.36,1)}
 .reveal.in{opacity:1;transform:none}
@@ -408,7 +436,7 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
     </div>
 
     <div class="hs" aria-label="AgriLedger on desktop and phone">
-      <div class="chip c1"><div class="d"><svg class="i"><use href="#i-bell"/></svg></div><div><b>Reminder sent</b><span>Alhaji Bello, ₦18,500</span></div></div>
+      <div class="chip c1"><div class="d"><svg class="i"><use href="#i-bell"/></svg></div><div><b><span class="live-dot" aria-hidden="true"></span>Reminder sent</b><span>Alhaji Bello, ₦18,500</span></div></div>
       <div class="browser">
         <div class="bchrome"><i></i><i></i><i></i><span>app.agriledger.ng</span></div>
         <div class="fitwrap"><div class="fitinner">
@@ -426,9 +454,9 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
             <div class="dtop"><h4>Dashboard</h4><span class="b">Record sale</span></div>
             <div class="dc">
               <div class="dk">
-                <div class="nv"><small>Today's sales</small><strong>₦184,500</strong></div>
-                <div><small>Sales this week</small><strong>₦1,204,500</strong></div>
-                <div><small>Owed to you</small><strong>₦96,200</strong></div>
+                <div class="nv"><small><span class="live-dot" aria-hidden="true"></span>Today's sales</small><strong data-count="184500" data-prefix="₦">₦184,500</strong></div>
+                <div><small>Sales this week</small><strong data-count="1204500" data-prefix="₦">₦1,204,500</strong></div>
+                <div><small>Owed to you</small><strong data-count="96200" data-prefix="₦">₦96,200</strong></div>
                 <div><small>Low stock</small><strong>3 items</strong></div>
               </div>
               <div class="drow">
@@ -776,9 +804,39 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
   if(window.ResizeObserver){wraps.forEach(function(w){new ResizeObserver(fit).observe(w)})}
   if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit)}
 
-  var hdr=document.getElementById('top');
-  function onScroll(){hdr.classList.toggle('scrolled',window.scrollY>12)}
+  var hdr=document.getElementById('top'),prog=document.getElementById('scrollProg');
+  function onScroll(){
+    hdr.classList.toggle('scrolled',window.scrollY>12);
+    if(prog){
+      var h=document.documentElement.scrollHeight-window.innerHeight;
+      prog.style.transform='scaleX('+(h>0?Math.min(1,window.scrollY/h):0)+')';
+    }
+  }
   onScroll();window.addEventListener('scroll',onScroll,{passive:true});
+
+  function countUp(el){
+    var target=parseInt(el.getAttribute('data-count'),10);
+    if(isNaN(target))return;
+    var prefix=el.getAttribute('data-prefix')||'';
+    var dur=900,start=performance.now();
+    function step(now){
+      var p=Math.min(1,(now-start)/dur);
+      var ease=1-Math.pow(1-p,3);
+      el.textContent=prefix+Math.round(target*ease).toLocaleString('en-NG');
+      if(p<1)requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  var reduced=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var counters=[].slice.call(document.querySelectorAll('[data-count]'));
+  if(!reduced&&'IntersectionObserver' in window){
+    var cio=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){countUp(en.target);cio.unobserve(en.target)}
+      });
+    },{threshold:0.3});
+    counters.forEach(function(c){cio.observe(c)});
+  }
 
   var targets=[].slice.call(document.querySelectorAll('.sec-h,.prob .cmp .nb,.prob .cmp .lg,.pains .pain,.tabs-bar,.panel,.who .wc,.big .pt,.big .browser,.steps .st,.faq details,.final .wrap'));
   targets.forEach(function(el){
