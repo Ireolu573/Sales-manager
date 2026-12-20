@@ -1,0 +1,59 @@
+/* AgriLedger marketing page: responsive mockups.
+ *
+ * Problem this fixes:
+ *  - The browser mockups (hero dashboard, Inventory) were drawn at a fixed 900px and shrunk with
+ *    transform: scale(), so on a phone their text rendered at about 4px and was unreadable.
+ *  - The floating "Sale saved" style cards were pinned with right:-6px, so on narrower columns
+ *    they hung off the edge of the screen and were cut off.
+ *
+ * How:
+ *  - The scaling script (see fit() in index.html) now picks a design width from the space
+ *    available (never wider than 900px) instead of always using 900px. This file reflows the
+ *    mockup's own layout for those narrower design widths, like a real responsive app would.
+ *  - Floating cards are positioned relative to the phone and clamped inside their column.
+ *
+ * Needs container queries (Chrome/Edge 105+, Safari 16+, Firefox 110+). On older browsers the
+ * mockups simply keep the previous scaled-down look.
+ */
+
+/* ---------- browser mockups: reflow by their own width ---------- */
+.fitinner { container-type: inline-size; container-name: mock }
+
+/* medium: sidebar collapses to an icon rail */
+@container mock (max-width: 760px) {
+  .dsb { width: 54px; padding: 16px 6px }
+  .dsb .lgo { font-size: 0; justify-content: center; padding: 0 0 14px }
+  .dsb .n { font-size: 0; justify-content: center; padding: 0 }
+  .dsb svg.i { width: 16px; height: 16px }
+}
+
+/* small: no sidebar (the phone app has its own bottom navigation), tighter, simpler table */
+@container mock (max-width: 560px) {
+  .dsb { display: none }
+  .dtop { padding: 0 14px }
+  .dc { padding: 12px 14px 16px; gap: 10px }
+  .dk { grid-template-columns: repeat(2, 1fr) }
+  .dk > :last-child:nth-child(odd) { grid-column: 1 / -1 }
+  .drow { grid-template-columns: 1fr }
+  /* Inventory table (4 columns): drop "Unit" so the rest stays legible */
+  .dtab tr > td:nth-child(2):nth-last-child(3) { display: none }
+}
+
+/* ---------- phone panels: floating cards stay inside their column ---------- */
+.vis .chip { max-width: calc(100% - 8px) }
+
+/* overhang past the phone's edge: up to 56px, less when the column is narrow, never off screen */
+.vis .chip.c1 {
+  top: -18px;
+  left: auto;
+  right: calc(50% - 135px - min(56px, max(0px, (100% - 270px) / 2)));
+}
+.vis .chip.c2 {
+  left: calc(50% - 135px - min(56px, max(0px, (100% - 270px) / 2)));
+  right: auto;
+}
+
+/* phones: show the main card (it fits now); keep the secondary one hidden */
+@media (max-width: 640px) {
+  .vis .chip.c1 { display: flex }
+}

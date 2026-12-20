@@ -4,6 +4,7 @@
 <meta name="theme-color" content="#0F172A" />
 <link rel="icon" type="image/svg+xml" href="/agriledger-icon.svg" />
 <link rel="apple-touch-icon" href="/agriledger-icon.svg" />
+<script defer src="/marketing-motion.js"></script>
 <script type="module" src="/src/marketing-redirect.ts"></script>
 </head><body>
 <div class="scroll-prog" id="scrollProg" aria-hidden="true"></div>
@@ -384,6 +385,8 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
   .reveal{opacity:1;transform:none}
 }
 </style>
+<link rel="stylesheet" href="/marketing-motion.css" />
+<link rel="stylesheet" href="/marketing-responsive.css" />
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="logo" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#0F172A"/><path d="M48 54V38" stroke="#4ADE80" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M48 46C48 34 40 28 30 30C30 40 38 48 48 46Z" fill="#4ADE80"/><path d="M48 40C48 28 58 22 68 24C68 36 60 42 48 40Z" fill="#22C55E"/><path d="M26 64H70" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M26 75H56" stroke="#fff" stroke-opacity=".6" stroke-width="5" stroke-linecap="round" fill="none"/></symbol>
@@ -799,7 +802,9 @@ footer.site small{color:var(--soft);width:100%;font-size:14px}
   });
 
   var wraps=[].slice.call(document.querySelectorAll('.fitwrap'));
-  function fit(){wraps.forEach(function(w){var i=w.firstElementChild;var s=Math.min(1,w.clientWidth/900);i.style.transform='scale('+s+')';w.style.height=(i.offsetHeight*s)+'px'})}
+  var MIN_PX=10; /* aim for at least this effective text size inside the mockups */
+  var CQ=!!(window.CSS&&CSS.supports&&CSS.supports('container-type: inline-size')); /* reflow rules need container queries; otherwise keep the old fixed 900px design */
+  function fit(){wraps.forEach(function(w){var i=w.firstElementChild;var cw=w.clientWidth;var W=CQ?Math.round(Math.min(900,Math.max(360,cw*12/MIN_PX))):900;i.style.width=W+'px';var s=Math.min(1,cw/W);i.style.transform='scale('+s+')';w.style.height=(i.offsetHeight*s)+'px'})}
   fit();window.addEventListener('resize',fit);
   if(window.ResizeObserver){wraps.forEach(function(w){new ResizeObserver(fit).observe(w)})}
   if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit)}
