@@ -139,6 +139,18 @@
 .mo-go .panel.on .pad > *:nth-child(4) { animation-delay: 180ms }
 .mo-go .panel.on .pad > *:nth-child(5) { animation-delay: 240ms }
 
+/* interactive platform phone & desktop counter mockups */
+.vis .chips span,
+.vis .tabsb div,
+.vis .pbtn,
+.big .dsb .n,
+.big .dtop .b,
+.big .dtab tr:not(:first-child) { cursor: pointer; transition: background .18s ease, color .18s ease, transform .15s ease }
+.vis .pbtn:active,
+.big .dtop .b:active { transform: scale(.97) }
+.big .dtab tr:not(:first-child):hover,
+.big .dtab tr.mo-row-on { background: rgba(22, 163, 74, .06) }
+
 /* header gains a shadow once the page scrolls */
 header.site { transition: box-shadow .25s ease }
 header.site.is-stuck { box-shadow: 0 8px 24px rgba(15, 23, 42, .08) }

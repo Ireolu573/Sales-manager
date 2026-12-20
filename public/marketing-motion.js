@@ -195,6 +195,83 @@
     }, { passive: true });
   }
 
+  /* ---------- 4c. interactive platform phones & desktop counter mockup ---------- */
+  function addTilt(el, maxX, maxY) {
+    if (!window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+    el.style.transition = 'transform .35s cubic-bezier(.22, 1, .36, 1)';
+    el.addEventListener('mousemove', function (e) {
+      var r = el.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width - 0.5;
+      var y = (e.clientY - r.top) / r.height - 0.5;
+      el.style.transform = 'perspective(1000px) rotateY(' + (x * maxX).toFixed(2) + 'deg) rotateX(' + (-y * maxY).toFixed(2) + 'deg)';
+    });
+    el.addEventListener('mouseleave', function () {
+      el.style.transform = 'perspective(1000px) rotateY(0deg) rotateX(0deg)';
+    });
+  }
+
+  function mockupInteractive() {
+    // Platform phone mockups: unit chips, Save sale button, bottom nav tabs, and 3D tilt
+    [].slice.call(document.querySelectorAll('.vis .ph')).forEach(function (ph) {
+      addTilt(ph, 6, 5);
+    });
+
+    [].slice.call(document.querySelectorAll('.vis .chips')).forEach(function (group) {
+      group.addEventListener('click', function (e) {
+        var chip = e.target.closest('span');
+        if (!chip) return;
+        [].slice.call(group.children).forEach(function (c) { c.classList.remove('on'); });
+        chip.classList.add('on');
+      });
+    });
+
+    [].slice.call(document.querySelectorAll('.vis .tabsb')).forEach(function (bar) {
+      bar.addEventListener('click', function (e) {
+        var tab = e.target.closest('div');
+        if (!tab || tab.parentElement !== bar) return;
+        [].slice.call(bar.children).forEach(function (t) { t.classList.remove('on'); });
+        tab.classList.add('on');
+      });
+    });
+
+    [].slice.call(document.querySelectorAll('.vis .pbtn')).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var vis = btn.closest('.vis');
+        var chip = vis && vis.querySelector('.chip.c1');
+        if (chip) bump(chip);
+        bump(btn);
+      });
+    });
+
+    // Desktop counter mockup (.big .browser): sidebar nav, Add product button, table rows, 3D tilt
+    var bigBrowser = document.querySelector('.big .browser');
+    if (bigBrowser) {
+      addTilt(bigBrowser, 4, 3);
+      var dsb = bigBrowser.querySelector('.dsb');
+      if (dsb) {
+        dsb.addEventListener('click', function (e) {
+          var item = e.target.closest('.n');
+          if (!item) return;
+          [].slice.call(dsb.querySelectorAll('.n')).forEach(function (n) { n.classList.remove('on'); });
+          item.classList.add('on');
+        });
+      }
+      var addBtn = bigBrowser.querySelector('.dtop .b');
+      if (addBtn) {
+        addBtn.addEventListener('click', function () { bump(addBtn); });
+      }
+      var dtab = bigBrowser.querySelector('.dtab');
+      if (dtab) {
+        dtab.addEventListener('click', function (e) {
+          var row = e.target.closest('tr');
+          if (!row || row.rowIndex === 0) return;
+          [].slice.call(dtab.querySelectorAll('tr')).forEach(function (r) { r.classList.remove('mo-row-on'); });
+          row.classList.add('mo-row-on');
+        });
+      }
+    }
+  }
+
   /* ---------- 5. scroll reveal for the rest of the page ---------- */
   var REVEAL = [
     '.band .sec-h', '.band .grid > *', '.band .list > *', '.band .cmp > *',
@@ -246,6 +323,7 @@
       watchStage();
       runDemo();
       heroInteractive();
+      mockupInteractive();
       scrollReveal();
       headerShadow();
     } catch (err) {
