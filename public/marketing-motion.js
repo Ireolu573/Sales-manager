@@ -105,11 +105,12 @@
     document.addEventListener('visibilitychange', syncPause);
   }
 
-  /* ---------- 4. "live" demo: a few events, then rest ---------- */
+  /* ---------- 4. "live" demo: cycles through events while visible ---------- */
   var events = [
     { icon: '#i-cart',  title: 'New sale recorded', text: 'Mama Tunde, \u20A621,000',      add: 21000 },
     { icon: '#i-check', title: 'Payment received',  text: 'Alhaji Bello, \u20A618,500' },
     { icon: '#i-cart',  title: 'New sale recorded', text: 'Walk-in customer, \u20A68,500', add: 8500 },
+    { icon: '#i-alert', title: 'Low stock alert',   text: 'Broiler starter, 2 bags left' },
     { icon: '#i-bell',  title: 'Reminder sent',     text: 'Alhaji Bello, \u20A618,500' }
   ];
 
@@ -160,12 +161,38 @@
     if (!stage.querySelector('.chip.c1')) return;
     var i = 0;
     function tick() {
-      if (i >= events.length) return;
-      if (!stageOnScreen || document.visibilityState === 'hidden') { later(tick, 1000); return; }  // wait, do not skip
-      showEvent(events[i++]);
-      later(tick, 6000);
+      if (!stageOnScreen || document.visibilityState === 'hidden') { later(tick, 1000); return; }
+      showEvent(events[i]);
+      i = (i + 1) % events.length;
+      later(tick, 5200);
     }
-    later(tick, 6500);
+    later(tick, 5000);
+  }
+
+  /* ---------- 4b. interactive 3D tilt & scroll parallax on hero stage ---------- */
+  function heroInteractive() {
+    if (!window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+    stage.style.transition = 'transform .35s cubic-bezier(.22, 1, .36, 1)';
+    stage.addEventListener('mousemove', function (e) {
+      var r = stage.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width - 0.5;
+      var y = (e.clientY - r.top) / r.height - 0.5;
+      stage.style.transform = 'perspective(1100px) rotateY(' + (x * 5).toFixed(2) + 'deg) rotateX(' + (-y * 4).toFixed(2) + 'deg)';
+    });
+    stage.addEventListener('mouseleave', function () {
+      stage.style.transform = 'perspective(1100px) rotateY(0deg) rotateX(0deg)';
+    });
+
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        var y = Math.min(window.scrollY, 600);
+        stage.style.translate = '0 ' + (y * 0.04).toFixed(1) + 'px';
+        ticking = false;
+      });
+    }, { passive: true });
   }
 
   /* ---------- 5. scroll reveal for the rest of the page ---------- */
@@ -218,6 +245,7 @@
       runCounters();
       watchStage();
       runDemo();
+      heroInteractive();
       scrollReveal();
       headerShadow();
     } catch (err) {
