@@ -39,6 +39,9 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         for (const tId of createdTenantIds) {
           await client.query('DELETE FROM public.tenants WHERE id = $1', [tId])
         }
+        for (const uId of createdUserIds) {
+          await client.query('DELETE FROM auth.users WHERE id = $1', [uId])
+        }
       } finally {
         await client.end()
       }
@@ -66,29 +69,34 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       await db.query('ROLLBACK TO SAVEPOINT sp')
     }
 
+    async function createTestUser(email: string, isAdmin: boolean, tenantId: string | null) {
+      const id = randomUUID()
+      createdUserIds.push(id)
+      // Satisfy foreign keys referencing auth.users (e.g. credit_payments.received_by)
+      // and handle the on_auth_user_created trigger that pre-creates public.profiles.
+      await client.query('INSERT INTO auth.users(id, email) VALUES ($1, $2)', [id, email])
+      await client.query(
+        `INSERT INTO public.profiles(id, email, is_admin, tenant_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE
+           SET email = EXCLUDED.email,
+               is_admin = EXCLUDED.is_admin,
+               tenant_id = EXCLUDED.tenant_id`,
+        [id, email, isAdmin, tenantId],
+      )
+      return id
+    }
+
     async function setupTwoTenants() {
       await client.query('RESET ROLE')
       const t1 = (await client.query('INSERT INTO public.tenants(name) VALUES($1) RETURNING id', [`perm-t1-${randomUUID()}`])).rows[0].id as string
       const t2 = (await client.query('INSERT INTO public.tenants(name) VALUES($1) RETURNING id', [`perm-t2-${randomUUID()}`])).rows[0].id as string
       createdTenantIds.push(t1, t2)
 
-      const admin1 = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, true, $2) RETURNING id',
-        [`admin1-${randomUUID()}@test.local`, t1],
-      )).rows[0].id as string
-      const admin1b = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, true, $2) RETURNING id',
-        [`admin1b-${randomUUID()}@test.local`, t1],
-      )).rows[0].id as string
-      const staff1 = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, false, $2) RETURNING id',
-        [`staff1-${randomUUID()}@test.local`, t1],
-      )).rows[0].id as string
-      const staff2 = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, false, $2) RETURNING id',
-        [`staff2-${randomUUID()}@test.local`, t2],
-      )).rows[0].id as string
-      createdUserIds.push(admin1, admin1b, staff1, staff2)
+      const admin1 = await createTestUser(`admin1-${randomUUID()}@test.local`, true, t1)
+      const admin1b = await createTestUser(`admin1b-${randomUUID()}@test.local`, true, t1)
+      const staff1 = await createTestUser(`staff1-${randomUUID()}@test.local`, false, t1)
+      const staff2 = await createTestUser(`staff2-${randomUUID()}@test.local`, false, t2)
 
       return { t1, t2, admin1, admin1b, staff1, staff2 }
     }
@@ -873,15 +881,8 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
 
     it('assigns canonical default permissions to new owners and invited staff', async () => {
       await client.query('RESET ROLE')
-      const ownerId = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, false, NULL) RETURNING id',
-        [`owner-${randomUUID()}@test.local`],
-      )).rows[0].id as string
-      const inviteeId = (await client.query(
-        'INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, false, NULL) RETURNING id',
-        [`invitee-${randomUUID()}@test.local`],
-      )).rows[0].id as string
-      createdUserIds.push(ownerId, inviteeId)
+      const ownerId = await createTestUser(`owner-${randomUUID()}@test.local`, false, null)
+      const inviteeId = await createTestUser(`invitee-${randomUUID()}@test.local`, false, null)
 
       await client.query('BEGIN')
       try {
