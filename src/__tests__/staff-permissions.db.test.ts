@@ -27,6 +27,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
     beforeAll(async () => {
       client = new Client({ connectionString: TEST_DATABASE_URL })
       await client.connect()
+      await client.query(`SELECT set_config('request.jwt.claims', '{}', false)`)
     })
 
     afterAll(async () => {
@@ -545,16 +546,15 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
     it('enforces can_manage_credit in record_credit_payment and blocks unauthenticated calls', async () => {
       const { t1, admin1, staff1 } = await setupTwoTenants()
       const { productId, unitId } = await setupProductAndStock(t1, admin1)
-      await client.query('RESET ROLE')
-      await client.query(
-        `INSERT INTO public.customers(tenant_id, name, allow_credit) VALUES ($1, 'Test Customer', true)`,
-        [t1],
-      )
       const items = JSON.stringify([{ product_id: productId, product_unit_id: unitId, quantity: 1, unit_price: 1000 }])
 
       await client.query('BEGIN')
       try {
         await setAuthUser(client, admin1)
+        await client.query(
+          `INSERT INTO public.customers(tenant_id, name, allow_credit) VALUES ($1, 'Test Customer', true)`,
+          [t1],
+        )
         const saleId = (await client.query(
           `SELECT id FROM public.record_sales_transaction($1, $2::jsonb, current_date, 'credit', 'Test Customer', NULL, false, NULL, $3)`,
           [t1, items, `TXN-CRED-${randomUUID()}`],
@@ -756,16 +756,15 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
     it('enforces credit_payments SELECT policy by permission and tenant', async () => {
       const { t1, admin1, staff1, staff2 } = await setupTwoTenants()
       const { productId, unitId } = await setupProductAndStock(t1, admin1)
-      await client.query('RESET ROLE')
-      await client.query(
-        `INSERT INTO public.customers(tenant_id, name, allow_credit) VALUES ($1, 'Credit Viewer Customer', true)`,
-        [t1],
-      )
       const items = JSON.stringify([{ product_id: productId, product_unit_id: unitId, quantity: 1, unit_price: 1000 }])
 
       await client.query('BEGIN')
       try {
         await setAuthUser(client, admin1)
+        await client.query(
+          `INSERT INTO public.customers(tenant_id, name, allow_credit) VALUES ($1, 'Credit Viewer Customer', true)`,
+          [t1],
+        )
         const saleId = (await client.query(
           `SELECT id FROM public.record_sales_transaction($1, $2::jsonb, current_date, 'credit', 'Credit Viewer Customer', NULL, false, NULL, $3)`,
           [t1, items, `TXN-CP-${randomUUID()}`],
