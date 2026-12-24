@@ -82,5 +82,10 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: npx vitest run src/__tests__/sales-idempotency.db.test.ts
 
+      - name: Run staff permissions database integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: npx vitest run src/__tests__/staff-permissions.db.test.ts
+
       - name: Run offline queue unit tests
         run: npx vitest run src/__tests__/offlineQueue.test.ts
