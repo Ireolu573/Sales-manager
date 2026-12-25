@@ -11,6 +11,7 @@
     "migrate:apply": "bash -c 'set -a; [ -f .env.local ] && . .env.local; if [ -z \"$DATABASE_URL\" ]; then echo \"DATABASE_URL not set\"; exit 1; fi; psql \"$DATABASE_URL\" -f supabase/migrations/20260716000000_initial_schema.sql'",
     "migrate:seed": "bash -c 'set -a; [ -f .env.local ] && . .env.local; if [ -z \"$DATABASE_URL\" ]; then echo \"DATABASE_URL not set\"; exit 1; fi; psql \"$DATABASE_URL\" -f supabase/seed.sql'",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -20,6 +21,7 @@
   "dependencies": {
     "@capacitor/android": "^8.3.1",
     "@capacitor/app": "^8.1.0",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.3.1",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "^1.2.11",

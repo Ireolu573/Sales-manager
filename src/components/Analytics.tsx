@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { supabase } from '@/integrations/supabase/client'
+import { fetchAllSalesKeyset } from '@/lib/sales-pagination'
 import type { Sale, StockRecord } from '@/lib/types'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -34,16 +35,21 @@ export default function Analytics({ userId, tenantId, isAdmin }: Props) {
   const [exporting, setExporting] = useState(false)
   const [exportingPdf, setExportingPdf] = useState(false)
 
-  const { data: sales = [], isLoading: loadingSales } = useQuery({
-    queryKey: ['sales', tenantId, userId, isAdmin],
-    queryFn: async () => {
-      const query = isAdmin
-        ? supabase.from('sales').select('*').eq('tenant_id', tenantId).order('sale_date', { ascending: false })
-        : supabase.from('sales').select('*').eq('user_id', userId).eq('tenant_id', tenantId).order('sale_date', { ascending: false })
-      const { data, error } = await query
-      if (error) throw error
-      return (data || []) as Sale[]
-    },
+  const serverDateFrom = filterMode === 'month'
+    ? `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`
+    : (dateFrom || undefined)
+  const serverDateTo = filterMode === 'month'
+    ? `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(new Date(selectedYear, selectedMonth + 1, 0).getDate()).padStart(2, '0')}`
+    : (dateTo || undefined)
+
+  const { data: sales = [], isLoading: loadingSales, isError: salesError, error: salesErrorObj, refetch: refetchSales } = useQuery({
+    queryKey: ['analytics-sales', tenantId, userId, isAdmin, serverDateFrom, serverDateTo],
+    queryFn: () => fetchAllSalesKeyset<Sale>({
+      tenantId,
+      userId: isAdmin ? undefined : userId,
+      saleDateFrom: serverDateFrom,
+      saleDateTo: serverDateTo,
+    }),
     enabled: !!tenantId,
   })
 
@@ -155,6 +161,19 @@ export default function Analytics({ userId, tenantId, isAdmin }: Props) {
     ...stockRecords.map(s => new Date(s.stock_date).getFullYear()),
     selectedYear,
   ])).sort().reverse()
+
+  if (salesError) {
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 text-center space-y-3">
+        <p className="text-sm font-medium text-destructive">
+          {(salesErrorObj as Error)?.message || 'Failed to load sales report data.'}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => refetchSales()}>
+          Retry
+        </Button>
+      </div>
+    )
+  }
 
   if (loading) {
     return <SkeletonAnalytics />

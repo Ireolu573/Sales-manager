@@ -15,7 +15,7 @@ export interface InsertSaleDTO {
   product_id?: string | null
 }
 
-export interface TransactionSaleItem {
+export type TransactionSaleItem = {
   product_id: string
   product_unit_id: string
   quantity: number
@@ -32,6 +32,8 @@ export interface RecordSaleTransactionDTO {
   override_reason?: string | null
   transaction_id?: string
 }
+
+export type RecordedSaleRow = { id: string; transaction_id: string; total_amount: number }
 
 export class SalesService {
   private static directWriteDisabledError(): Error {
@@ -73,7 +75,7 @@ export class SalesService {
     throw this.directWriteDisabledError()
   }
 
-  static async recordTransaction(payload: RecordSaleTransactionDTO, tenantId: string): Promise<Sale[]> {
+  static async recordTransaction(payload: RecordSaleTransactionDTO, tenantId: string): Promise<RecordedSaleRow[]> {
     const { data: { user }, error: userError } = await supabase.auth.getUser()
     if (userError || !user) {
       throw new Error('You must be signed in to record a sale.')
@@ -105,20 +107,20 @@ export class SalesService {
       throw new Error('Tenant mismatch: refresh the current business before recording a sale.')
     }
 
-    const { data, error } = await supabase.rpc('record_sales_transaction' as never, {
+    const { data, error } = await supabase.rpc('record_sales_transaction', {
       p_tenant_id: tenantId,
       p_items: payload.items,
       p_sale_date: payload.sale_date,
       p_payment_method: payload.payment_method,
-      p_customer_name: payload.customer_name || null,
-      p_notes: payload.notes || null,
+      p_customer_name: payload.customer_name || undefined,
+      p_notes: payload.notes || undefined,
       p_allow_override: Boolean(payload.allow_override),
-      p_override_reason: payload.override_reason || null,
-      p_transaction_id: payload.transaction_id || null,
-    } as never)
+      p_override_reason: payload.override_reason || undefined,
+      p_transaction_id: payload.transaction_id || undefined,
+    })
 
     if (error) throw new Error(error.message)
-    return (data || []) as Sale[]
+    return data || []
   }
 
   static async updateSale(saleId: string, updates: Partial<Sale>): Promise<Sale> {
@@ -126,9 +128,9 @@ export class SalesService {
   }
 
   static async deleteSale(saleId: string): Promise<void> {
-    const { error } = await supabase.rpc('delete_sales_transaction' as never, {
+    const { error } = await supabase.rpc('delete_sales_transaction', {
       p_sale_id: saleId,
-    } as never)
+    })
 
     if (error) throw new Error(error.message)
   }
@@ -138,12 +140,12 @@ export class SalesService {
   }
 
   static async recordCreditPayment(saleId: string, amount: number, paidVia: string, note?: string): Promise<void> {
-    const { error } = await supabase.rpc('record_credit_payment' as never, {
+    const { error } = await supabase.rpc('record_credit_payment', {
       p_sale_id: saleId,
       p_amount: amount,
       p_payment_method: paidVia,
-      p_note: note || null,
-    } as never)
+      p_note: note || undefined,
+    })
     if (error) throw new Error(error.message)
   }
 }

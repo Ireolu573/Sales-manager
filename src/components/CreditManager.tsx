@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '@/integrations/supabase/client'
+import { fetchAllCreditPaymentsKeyset, fetchAllSalesKeyset } from '@/lib/sales-pagination'
 import type { Sale } from '@/lib/types'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -49,18 +50,21 @@ export default function CreditManager({ isAdmin, userId, tenantId }: Props) {
   const fetchCredits = async () => {
     setLoading(true)
     try {
-      const [{ data, error }, { data: paymentRows, error: paymentError }, { data: customerRows, error: customerError }] = await Promise.all([
-        supabase.from('sales').select('*').eq('tenant_id', tenantId).eq('payment_method', 'credit').order('sale_date', { ascending: false }),
-        supabase.from('credit_payments').select('id, sale_id, amount, received_at, payment_method, note').eq('tenant_id', tenantId).order('received_at', { ascending: false }),
+      const [sales, paymentRows, { data: customerRows, error: customerError }] = await Promise.all([
+        fetchAllSalesKeyset<Sale>({
+          tenantId,
+          paymentMethod: 'credit',
+        }),
+        fetchAllCreditPaymentsKeyset<CreditPayment>({
+          tenantId,
+          select: 'id, sale_id, amount, received_at, payment_method, note',
+        }),
         supabase.from('customers').select('id, name, phone, address, credit_limit, allow_credit').eq('tenant_id', tenantId).order('name'),
       ])
-      if (error) throw error
-      if (paymentError) throw paymentError
       if (customerError) throw customerError
       setSavedCustomers((customerRows || []) as CustomerRecord[])
-      const sales = (data || []) as Sale[]
       const paymentMap: Record<string, CreditPayment[]> = {}
-      ;((paymentRows || []) as CreditPayment[]).forEach(row => {
+      paymentRows.forEach(row => {
         paymentMap[row.sale_id] ||= []
         paymentMap[row.sale_id].push(row)
       })
