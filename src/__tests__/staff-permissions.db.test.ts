@@ -893,6 +893,8 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         createdTenantIds.push(tenantId)
 
         await client.query('RESET ROLE')
+        const generatedInviteRow = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [tenantId])).rows[0]
+        expect(generatedInviteRow.invite_code).toMatch(/^[0-9a-f]{8}$/)
         await client.query(`UPDATE public.tenants SET invite_code = 'testcode1' WHERE id = $1`, [tenantId])
         const ownerRow = (await client.query(`SELECT is_admin, permissions FROM public.profiles WHERE id = $1`, [ownerId])).rows[0]
         expect(ownerRow.is_admin).toBe(true)
