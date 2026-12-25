@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import type { User } from '@supabase/supabase-js'
-import { Permissions, CompanySettings, DEFAULT_PERMS, ADMIN_PERMS, DEFAULT_COMPANY } from '@/lib/types'
+import { Permissions, CompanySettings, DEFAULT_PERMS, DEFAULT_COMPANY, resolvePermissions } from '@/lib/types'
 import { parseNativeAuthCallback } from '@/lib/auth-redirects'
 
 interface AuthContextType {
@@ -141,10 +141,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const admin = profileData?.is_admin ?? false
       const tID = profileData?.tenant_id
+      const resolvedPermissions = resolvePermissions(profileData?.permissions, admin)
 
       setTenantId(tID)
       setIsAdmin(admin)
-      setPermissions(admin ? ADMIN_PERMS : (profileData?.permissions as unknown as Permissions) || DEFAULT_PERMS)
+      setPermissions(resolvedPermissions)
 
       if (!tID) {
         setShowBusinessRegistration(true)
@@ -164,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeOfflineProfile(userId, {
           tenantId: tID,
           isAdmin: admin,
-          permissions: admin ? ADMIN_PERMS : (profileData?.permissions as unknown as Permissions) || DEFAULT_PERMS,
+          permissions: resolvedPermissions,
           company: nextCompany,
         })
         // Admin created the tenant but never finished onboarding — resume the wizard.
@@ -175,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeOfflineProfile(userId, {
           tenantId: tID,
           isAdmin: admin,
-          permissions: admin ? ADMIN_PERMS : (profileData?.permissions as unknown as Permissions) || DEFAULT_PERMS,
+          permissions: resolvedPermissions,
           company: DEFAULT_COMPANY,
         })
       }
@@ -193,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cached) {
           setTenantId(cached.tenantId)
           setIsAdmin(cached.isAdmin)
-          setPermissions(cached.permissions)
+          setPermissions(resolvePermissions(cached.permissions, cached.isAdmin))
           setCompany(cached.company)
         }
       }

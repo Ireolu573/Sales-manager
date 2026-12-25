@@ -906,7 +906,14 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         })
 
         await setAuthUser(client, inviteeId)
-        await client.query(`SELECT public.join_business('TESTCODE1')`)
+        const joinResult = (await client.query(`SELECT public.join_business('TESTCODE1') AS result`)).rows[0].result
+        expect(joinResult).toEqual({
+          ok: true,
+          tenant_id: tenantId,
+          error_code: null,
+          message: null,
+          retry_after_seconds: null,
+        })
 
         await client.query('RESET ROLE')
         const staffRow = (await client.query(`SELECT is_admin, tenant_id, permissions FROM public.profiles WHERE id = $1`, [inviteeId])).rows[0]
@@ -920,6 +927,357 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
           can_view_analytics: false,
           can_manage_credit: false,
         })
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
+
+    it('allows only tenant admins to regenerate invite codes and invalidates old codes', async () => {
+      const { t1, t2, admin1, staff1 } = await setupTwoTenants()
+      await client.query('RESET ROLE')
+      const noTenantUser = await createTestUser(`notenant-${randomUUID()}@test.local`, false, null)
+      const newStaff = await createTestUser(`newstaff-${randomUUID()}@test.local`, false, null)
+
+      await client.query('BEGIN')
+      try {
+        await client.query('RESET ROLE')
+        const t2OriginalCode = `t2orig${randomUUID().slice(0, 6)}`
+        await client.query(`UPDATE public.tenants SET invite_code = $1 WHERE id = $2`, [t2OriginalCode, t2])
+
+        // Anon and non-admins must be rejected.
+        await setAnon(client)
+        await expectRejects(client, `SELECT public.regenerate_invite_code()`)
+
+        await setAuthUser(client, staff1)
+        await expectRejects(client, `SELECT public.regenerate_invite_code()`)
+
+        await setAuthUser(client, noTenantUser)
+        await expectRejects(client, `SELECT public.regenerate_invite_code()`)
+
+        // Admin1 regenerates twice and gets two distinct 12-char lowercase hex codes.
+        await setAuthUser(client, admin1)
+        const firstCode = (await client.query(`SELECT public.regenerate_invite_code() AS code`)).rows[0].code as string
+        const secondCode = (await client.query(`SELECT public.regenerate_invite_code() AS code`)).rows[0].code as string
+
+        expect(firstCode).toMatch(/^[0-9a-f]{12}$/)
+        expect(secondCode).toMatch(/^[0-9a-f]{12}$/)
+        expect(secondCode).not.toBe(firstCode)
+
+        // Tenant 2 invite code must remain untouched.
+        await client.query('RESET ROLE')
+        const t2Row = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t2])).rows[0]
+        expect(t2Row.invite_code).toBe(t2OriginalCode)
+
+        // Old code fails; new code succeeds.
+        await setAuthUser(client, newStaff)
+        const oldJoin = (await client.query(`SELECT public.join_business($1) AS result`, [firstCode])).rows[0].result
+        expect(oldJoin.ok).toBe(false)
+        expect(oldJoin.error_code).toBe('invalid_code')
+
+        const newJoin = (await client.query(`SELECT public.join_business($1) AS result`, [secondCode])).rows[0].result
+        expect(newJoin.ok).toBe(true)
+        expect(newJoin.tenant_id).toBe(t1)
+
+        // Successful join must clear failed-attempt tracking.
+        await client.query('RESET ROLE')
+        const limitRow = await client.query(`SELECT * FROM public.join_business_rate_limits WHERE user_id = $1`, [newStaff])
+        expect(limitRow.rowCount).toBe(0)
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
+
+    it('preserves untouched keys during partial permission updates and normalizes malformed payloads', async () => {
+      const { admin1, staff1 } = await setupTwoTenants()
+
+      await client.query('BEGIN')
+      try {
+        await client.query('RESET ROLE')
+        await client.query(`UPDATE public.profiles SET permissions = '"corrupted"'::jsonb WHERE id = $1`, [staff1])
+
+        await setAuthUser(client, admin1)
+        const firstUpdate = (await client.query(
+          `SELECT public.update_staff_permissions($1, '{"can_add_stock": true}'::jsonb) AS perms`,
+          [staff1],
+        )).rows[0].perms
+
+        expect(firstUpdate).toEqual({
+          can_record_sales: true,
+          can_view_history: true,
+          can_view_stock: false,
+          can_add_stock: true,
+          can_view_analytics: false,
+          can_manage_credit: false,
+        })
+
+        const secondUpdate = (await client.query(
+          `SELECT public.update_staff_permissions($1, '{"can_manage_credit": true}'::jsonb) AS perms`,
+          [staff1],
+        )).rows[0].perms
+
+        expect(secondUpdate).toEqual({
+          can_record_sales: true,
+          can_view_history: true,
+          can_view_stock: false,
+          can_add_stock: true,
+          can_view_analytics: false,
+          can_manage_credit: true,
+        })
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
+
+    it('persists join_business rate limits, blocks clients from reading the table, and resets after expiry', async () => {
+      await client.query('RESET ROLE')
+      const { t1, staff1 } = await setupTwoTenants()
+      const validCode = `valid${randomUUID().slice(0, 7)}`
+      await client.query(`UPDATE public.tenants SET invite_code = $1 WHERE id = $2`, [validCode, t1])
+
+      const candidateId = await createTestUser(`ratelimit-${randomUUID()}@test.local`, false, null)
+
+      // Clients must never read or modify join_business_rate_limits directly.
+      await client.query('BEGIN')
+      try {
+        await setAnon(client)
+        await expectRejects(client, `SELECT * FROM public.join_business_rate_limits`)
+        await expectRejects(client, `SELECT public.join_business('anything')`)
+
+        await setAuthUser(client, staff1)
+        await expectRejects(client, `SELECT * FROM public.join_business_rate_limits`)
+        await expectRejects(client, `DELETE FROM public.join_business_rate_limits`)
+        // Users already in a business cannot join another business.
+        await expectRejects(client, `SELECT public.join_business($1)`, [validCode])
+      } finally {
+        await client.query('ROLLBACK')
+      }
+
+      // Run committed calls so we prove counter persistence across transactions.
+      const userClient = new Client({ connectionString: TEST_DATABASE_URL })
+      await userClient.connect()
+      try {
+        const callJoin = async (code: string) => {
+          await userClient.query('BEGIN')
+          try {
+            await setAuthUser(userClient, candidateId)
+            const res = (await userClient.query(`SELECT public.join_business($1) AS result`, [code])).rows[0].result
+            await userClient.query('COMMIT')
+            return res
+          } catch (err) {
+            await userClient.query('ROLLBACK')
+            throw err
+          }
+        }
+
+        for (let i = 1; i <= 4; i++) {
+          const res = await callJoin(`bad-code-${i}`)
+          expect(res.ok).toBe(false)
+          expect(res.error_code).toBe('invalid_code')
+        }
+
+        const fifth = await callJoin('bad-code-5')
+        expect(fifth.ok).toBe(false)
+        expect(fifth.error_code).toBe('rate_limited')
+        expect(fifth.retry_after_seconds).toBeGreaterThan(0)
+
+        // Even a valid code must be blocked while rate-limited.
+        const blockedValid = await callJoin(validCode)
+        expect(blockedValid.ok).toBe(false)
+        expect(blockedValid.error_code).toBe('rate_limited')
+
+        // Simulate window expiry (16 minutes ago).
+        await client.query('RESET ROLE')
+        await client.query(
+          `UPDATE public.join_business_rate_limits
+           SET window_started_at = now() - interval '16 minutes'
+           WHERE user_id = $1`,
+          [candidateId],
+        )
+
+        const afterExpiry = await callJoin(validCode)
+        expect(afterExpiry.ok).toBe(true)
+        expect(afterExpiry.tenant_id).toBe(t1)
+
+        const remainingRow = await client.query(`SELECT * FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])
+        expect(remainingRow.rowCount).toBe(0)
+      } finally {
+        await userClient.end()
+        await client.query('RESET ROLE')
+        await client.query(`DELETE FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])
+      }
+    })
+
+    it('serializes concurrent join_business attempts so users cannot bypass the 5-attempt limit', async () => {
+      await client.query('RESET ROLE')
+      const candidateId = await createTestUser(`concurrent-${randomUUID()}@test.local`, false, null)
+      const totalRequests = 8
+
+      const clients = await Promise.all(
+        Array.from({ length: totalRequests }, async () => {
+          const c = new Client({ connectionString: TEST_DATABASE_URL })
+          await c.connect()
+          return c
+        }),
+      )
+
+      try {
+        const results = await Promise.all(
+          clients.map(async (c, idx) => {
+            await c.query('BEGIN')
+            try {
+              await setAuthUser(c, candidateId)
+              const res = (await c.query(`SELECT public.join_business($1) AS result`, [`wrong-${idx}`])).rows[0].result
+              await c.query('COMMIT')
+              return res
+            } catch (err) {
+              await c.query('ROLLBACK')
+              throw err
+            }
+          }),
+        )
+
+        const invalidCount = results.filter((r) => r.error_code === 'invalid_code').length
+        const rateLimitedCount = results.filter((r) => r.error_code === 'rate_limited').length
+        expect(invalidCount).toBe(4)
+        expect(rateLimitedCount).toBe(totalRequests - 4)
+
+        await client.query('RESET ROLE')
+        const row = (await client.query(`SELECT failed_attempts FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])).rows[0]
+        expect(row.failed_attempts).toBe(5)
+      } finally {
+        await Promise.all(clients.map((c) => c.end()))
+        await client.query('RESET ROLE')
+        await client.query(`DELETE FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])
+      }
+    })
+
+    it('counts blank and whitespace-only invite codes as invalid attempts', async () => {
+      await client.query('RESET ROLE')
+      const candidateId = await createTestUser(`blankcode-${randomUUID()}@test.local`, false, null)
+
+      const userClient = new Client({ connectionString: TEST_DATABASE_URL })
+      await userClient.connect()
+      try {
+        const callJoin = async (code: string) => {
+          await userClient.query('BEGIN')
+          try {
+            await setAuthUser(userClient, candidateId)
+            const res = (await userClient.query(`SELECT public.join_business($1) AS result`, [code])).rows[0].result
+            await userClient.query('COMMIT')
+            return res
+          } catch (err) {
+            await userClient.query('ROLLBACK')
+            throw err
+          }
+        }
+
+        const blankRes = await callJoin('')
+        expect(blankRes.ok).toBe(false)
+        expect(blankRes.error_code).toBe('invalid_code')
+
+        const spacesRes = await callJoin('   \t  ')
+        expect(spacesRes.ok).toBe(false)
+        expect(spacesRes.error_code).toBe('invalid_code')
+
+        await client.query('RESET ROLE')
+        const row = (await client.query(`SELECT failed_attempts FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])).rows[0]
+        expect(row.failed_attempts).toBe(2)
+      } finally {
+        await userClient.end()
+        await client.query('RESET ROLE')
+        await client.query(`DELETE FROM public.join_business_rate_limits WHERE user_id = $1`, [candidateId])
+      }
+    })
+
+    it('keeps invite codes unique and tenant-isolated under concurrent regeneration', async () => {
+      await client.query('RESET ROLE')
+      const { t1, t2, admin1, admin1b } = await setupTwoTenants()
+      const admin2 = await createTestUser(`admin2-${randomUUID()}@test.local`, true, t2)
+      const actors = [
+        { userId: admin1, tenantId: t1 },
+        { userId: admin1b, tenantId: t1 },
+        { userId: admin2, tenantId: t2 },
+        { userId: admin1, tenantId: t1 },
+      ]
+
+      const clients = await Promise.all(
+        actors.map(async () => {
+          const c = new Client({ connectionString: TEST_DATABASE_URL })
+          await c.connect()
+          return c
+        }),
+      )
+
+      try {
+        const codes = await Promise.all(
+          clients.map(async (c, idx) => {
+            await c.query('BEGIN')
+            try {
+              await setAuthUser(c, actors[idx].userId)
+              const code = (await c.query(`SELECT public.regenerate_invite_code() AS code`)).rows[0].code as string
+              await c.query('COMMIT')
+              return { tenantId: actors[idx].tenantId, code }
+            } catch (err) {
+              await c.query('ROLLBACK')
+              throw err
+            }
+          }),
+        )
+
+        for (const item of codes) {
+          expect(item.code).toMatch(/^[0-9a-f]{12}$/)
+        }
+        expect(new Set(codes.map((c) => c.code)).size).toBe(codes.length)
+
+        await client.query('RESET ROLE')
+        const t1DbCode = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t1])).rows[0].invite_code as string
+        const t2DbCode = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t2])).rows[0].invite_code as string
+
+        const t1Generated = codes.filter((c) => c.tenantId === t1).map((c) => c.code)
+        const t2Generated = codes.filter((c) => c.tenantId === t2).map((c) => c.code)
+
+        expect(t1Generated).toContain(t1DbCode)
+        expect(t2Generated).toContain(t2DbCode)
+        expect(t1DbCode).not.toBe(t2DbCode)
+      } finally {
+        await Promise.all(clients.map((c) => c.end()))
+      }
+    })
+
+    it('blocks direct anon and authenticated updates to tenants.invite_code while allowing regenerate_invite_code and name updates', async () => {
+      const { t1, t2, admin1 } = await setupTwoTenants()
+      await client.query('RESET ROLE')
+      const t1InitialCode = `t1init${randomUUID().slice(0, 6)}`
+      const t2InitialCode = `t2init${randomUUID().slice(0, 6)}`
+      await client.query(`UPDATE public.tenants SET invite_code = $1 WHERE id = $2`, [t1InitialCode, t1])
+      await client.query(`UPDATE public.tenants SET invite_code = $1 WHERE id = $2`, [t2InitialCode, t2])
+
+      await client.query('BEGIN')
+      try {
+        // Direct anon update must fail.
+        await setAnon(client)
+        await expectRejects(client, `UPDATE public.tenants SET invite_code = 'anonhack1234' WHERE id = $1`, [t1])
+
+        // Direct authenticated admin invite_code update (non-null and null) must fail.
+        await setAuthUser(client, admin1)
+        await expectRejects(client, `UPDATE public.tenants SET invite_code = 'adminhack123' WHERE id = $1`, [t1])
+        await expectRejects(client, `UPDATE public.tenants SET invite_code = NULL WHERE id = $1`, [t1])
+
+        // Updating another column (name) must still succeed.
+        await client.query(`UPDATE public.tenants SET name = 'Renamed Tenant' WHERE id = $1`, [t1])
+
+        // SECURITY DEFINER regenerate_invite_code() must still succeed.
+        const rotatedCode = (await client.query(`SELECT public.regenerate_invite_code() AS code`)).rows[0].code as string
+        expect(rotatedCode).toMatch(/^[0-9a-f]{12}$/)
+        expect(rotatedCode).not.toBe(t1InitialCode)
+
+        // Verify tenant 1 updated properly and tenant 2 remained unchanged.
+        await client.query('RESET ROLE')
+        const t1Row = (await client.query(`SELECT name, invite_code FROM public.tenants WHERE id = $1`, [t1])).rows[0]
+        const t2Row = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t2])).rows[0]
+        expect(t1Row.name).toBe('Renamed Tenant')
+        expect(t1Row.invite_code).toBe(rotatedCode)
+        expect(t2Row.invite_code).toBe(t2InitialCode)
       } finally {
         await client.query('ROLLBACK')
       }

@@ -81,8 +81,29 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { error } = await supabase.rpc('join_business', { p_invite_code: joinCode })
+      const { data, error } = await supabase.rpc('join_business', { p_invite_code: joinCode })
       if (error) throw error
+
+      const result = data as {
+        ok?: boolean
+        tenant_id?: string | null
+        error_code?: string | null
+        message?: string | null
+        retry_after_seconds?: number | null
+      } | null
+
+      if (!result || result.ok !== true) {
+        if (result?.error_code === 'rate_limited') {
+          if (typeof result.retry_after_seconds === 'number' && Number.isFinite(result.retry_after_seconds) && result.retry_after_seconds > 0) {
+            const waitMinutes = Math.ceil(result.retry_after_seconds / 60)
+            throw new Error(
+              `Too many invalid invite code attempts. Try again in about ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'}.`,
+            )
+          }
+          throw new Error(result.message || 'Too many invalid invite code attempts. Please try again later.')
+        }
+        throw new Error(result?.message || 'Invalid invite code')
+      }
 
       onComplete()
     } catch (err: any) {

@@ -33,13 +33,16 @@ export default function Step4TeamInvite({ tenantId, onNext, onBack }: Props) {
 
   const regenerateInviteCode = async () => {
     setRegenerating(true)
-    const newCode = Math.random().toString(36).slice(2, 10).toLowerCase()
-    const { error } = await supabase.from('tenants').update({ invite_code: newCode }).eq('id', tenantId)
+    const { data, error } = await supabase.rpc('regenerate_invite_code')
     setRegenerating(false)
-    if (error) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' })
+    if (error || !data) {
+      toast({
+        title: 'Error',
+        description: error?.message || 'Unable to generate a new invite code.',
+        variant: 'destructive',
+      })
     } else {
-      setInviteCode(newCode)
+      setInviteCode(data)
       toast({ title: 'Invite code regenerated!', description: 'Old code is now invalid.' })
     }
   }

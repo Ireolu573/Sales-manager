@@ -77,18 +77,26 @@ describe('Permission System Rules', () => {
   })
 
   it('resolves ADMIN_PERMS when isAdmin is true regardless of raw permissions', () => {
-    expect(resolvePermissions(null, true)).toEqual(ADMIN_PERMS)
+    const resolvedFromNull = resolvePermissions(null, true)
+    expect(resolvedFromNull).toEqual(ADMIN_PERMS)
+    expect(resolvedFromNull).not.toBe(ADMIN_PERMS)
     expect(resolvePermissions({ can_record_sales: false, can_add_stock: false }, true)).toEqual(ADMIN_PERMS)
+    expect(resolvePermissions('corrupted', true)).toEqual(ADMIN_PERMS)
+    expect(resolvePermissions(42, true)).toEqual(ADMIN_PERMS)
+    expect(resolvePermissions({ can_manage_credit: 'nope' }, true)).toEqual(ADMIN_PERMS)
   })
 
   it('falls back to DEFAULT_PERMS for null, undefined, or non-object raw permissions', () => {
     expect(resolvePermissions(null, false)).toEqual(DEFAULT_PERMS)
     expect(resolvePermissions(undefined, false)).toEqual(DEFAULT_PERMS)
     expect(resolvePermissions('invalid', false)).toEqual(DEFAULT_PERMS)
+    expect(resolvePermissions(123, false)).toEqual(DEFAULT_PERMS)
+    expect(resolvePermissions(true, false)).toEqual(DEFAULT_PERMS)
     expect(resolvePermissions(['can_add_stock'], false)).toEqual(DEFAULT_PERMS)
+    expect(resolvePermissions({}, false)).toEqual(DEFAULT_PERMS)
   })
 
-  it('merges partial permission objects and ignores invalid values', () => {
+  it('merges partial permission objects and ignores invalid values and unknown keys', () => {
     expect(resolvePermissions({ can_add_stock: true, can_view_analytics: true }, false)).toEqual({
       ...DEFAULT_PERMS,
       can_add_stock: true,
@@ -99,8 +107,12 @@ describe('Permission System Rules', () => {
       resolvePermissions(
         {
           can_record_sales: 'yes',
+          can_view_history: null,
           can_view_stock: 1,
+          can_add_stock: { enabled: true },
+          can_view_analytics: ['true'],
           can_manage_credit: true,
+          unknown_flag: true,
         },
         false,
       ),

@@ -77,6 +77,12 @@ jobs:
             psql --single-transaction "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
           done
 
+      - name: Verify pgcrypto gen_random_bytes is available
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: |
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT encode(extensions.gen_random_bytes(6), 'hex');"
+
       - name: Run database idempotency integration tests
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
@@ -86,6 +92,12 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: npx vitest run src/__tests__/staff-permissions.db.test.ts
+
+      - name: Run services and permission resolver unit tests
+        run: npx vitest run src/__tests__/services.test.ts
+
+      - name: Run invite and permission UI tests
+        run: npx vitest run src/__tests__/invite-and-permissions.ui.test.tsx
 
       - name: Run offline queue unit tests
         run: npx vitest run src/__tests__/offlineQueue.test.ts

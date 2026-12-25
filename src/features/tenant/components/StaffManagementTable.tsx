@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Permissions } from '@/lib/types'
-import { DEFAULT_PERMS } from '@/lib/types'
+import { resolvePermissions } from '@/lib/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +23,7 @@ interface Props {
   tenantId: string
   staff: StaffMember[]
   inviteCode: string
-  onRegenerateCode: () => void
+  onRegenerateCode: (newCode?: string) => void
   onStaffUpdated: () => void
 }
 
@@ -59,18 +59,18 @@ export function StaffManagementTable({
 
   const handleRegenerateCode = async () => {
     setRegenerating(true)
-    const newCode = Math.random().toString(36).slice(2, 10).toLowerCase()
-    const { error } = await supabase
-      .from('tenants')
-      .update({ invite_code: newCode })
-      .eq('id', tenantId)
+    const { data, error } = await supabase.rpc('regenerate_invite_code')
 
     setRegenerating(false)
-    if (error) {
-      toast({ title: 'Error regenerating code', description: error.message, variant: 'destructive' })
+    if (error || !data) {
+      toast({
+        title: 'Error regenerating code',
+        description: error?.message || 'Unable to generate a new invite code.',
+        variant: 'destructive',
+      })
     } else {
       toast({ title: 'Invite code regenerated!', description: 'Old code is now invalid.' })
-      onRegenerateCode()
+      onRegenerateCode(data)
     }
   }
 
@@ -78,15 +78,14 @@ export function StaffManagementTable({
     if (updatingMemberId !== null) return
 
     setUpdatingMemberId(member.id)
-    const currentPerms: Permissions = member.permissions || DEFAULT_PERMS
-    const updatedPerms: Permissions = {
-      ...currentPerms,
+    const currentPerms = resolvePermissions(member.permissions, Boolean(member.is_admin))
+    const partialUpdate: Partial<Permissions> = {
       [permKey]: !currentPerms[permKey],
     }
 
     const { error } = await supabase.rpc('update_staff_permissions', {
       p_target_user_id: member.id,
-      p_permissions: updatedPerms,
+      p_permissions: partialUpdate,
     })
 
     setUpdatingMemberId(null)
@@ -175,7 +174,7 @@ export function StaffManagementTable({
             <div className="divide-y rounded-lg border overflow-hidden">
               {staff.map((member) => {
                 const isCurrent = member.id === userId
-                const memberPerms = member.permissions || DEFAULT_PERMS
+                const memberPerms = resolvePermissions(member.permissions, Boolean(member.is_admin))
                 const isLoadingMember = updatingMemberId === member.id
 
                 return (
