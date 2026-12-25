@@ -81,7 +81,7 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { data, error } = await supabase.rpc('join_business', { p_invite_code: joinCode })
+      const { data, error } = await supabase.rpc('join_business_v2', { p_invite_code: joinCode })
       if (error) throw error
 
       const result = data as {

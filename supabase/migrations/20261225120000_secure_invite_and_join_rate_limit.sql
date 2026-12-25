@@ -79,13 +79,20 @@ CREATE TABLE IF NOT EXISTS public.join_business_rate_limits (
 ALTER TABLE public.join_business_rate_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.join_business_rate_limits FROM PUBLIC, anon, authenticated;
 
--- PostgreSQL cannot change a function's return type with CREATE OR REPLACE.
--- Changing join_business(text) from uuid to jsonb allows invalid-code and
--- rate-limit outcomes to return cleanly so counter updates persist instead of
--- rolling back on RAISE EXCEPTION.
-DROP FUNCTION IF EXISTS public.join_business(text);
+-- ---------------------------------------------------------------------------
+-- 3. Backward-compatible versioned join RPC: public.join_business_v2(text)
+-- ---------------------------------------------------------------------------
+-- IMPORTANT:
+--   - Legacy public.join_business(text) returning uuid is intentionally left
+--     UNCHANGED during the client transition window so old browsers, cached
+--     PWAs, and existing Android WebViews do not treat a JSONB { ok: false }
+--     payload as HTTP 200 success.
+--   - Legacy public.join_business(text) is NOT rate-limited because raising an
+--     exception in PostgreSQL rolls back same-transaction counter updates.
+--     Until legacy public.join_business(text) is revoked or dropped after
+--     client rollover, it remains a temporary rate-limit bypass.
 
-CREATE FUNCTION public.join_business(p_invite_code text)
+CREATE OR REPLACE FUNCTION public.join_business_v2(p_invite_code text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -215,5 +222,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.join_business(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.join_business(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.join_business_v2(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.join_business_v2(text) TO authenticated;

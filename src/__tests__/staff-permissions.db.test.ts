@@ -906,7 +906,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         })
 
         await setAuthUser(client, inviteeId)
-        const joinResult = (await client.query(`SELECT public.join_business('TESTCODE1') AS result`)).rows[0].result
+        const joinResult = (await client.query(`SELECT public.join_business_v2('TESTCODE1') AS result`)).rows[0].result
         expect(joinResult).toEqual({
           ok: true,
           tenant_id: tenantId,
@@ -919,6 +919,38 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         const staffRow = (await client.query(`SELECT is_admin, tenant_id, permissions FROM public.profiles WHERE id = $1`, [inviteeId])).rows[0]
         expect(staffRow.is_admin).toBe(false)
         expect(staffRow.tenant_id).toBe(tenantId)
+        expect(staffRow.permissions).toEqual({
+          can_record_sales: true,
+          can_view_history: true,
+          can_view_stock: false,
+          can_add_stock: false,
+          can_view_analytics: false,
+          can_manage_credit: false,
+        })
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
+
+    it('keeps legacy join_business(text) returning uuid and raising on invalid codes during transition', async () => {
+      await client.query('RESET ROLE')
+      const { t1 } = await setupTwoTenants()
+      const legacyCode = `legacy${randomUUID().slice(0, 6)}`
+      await client.query(`UPDATE public.tenants SET invite_code = $1 WHERE id = $2`, [legacyCode, t1])
+      const legacyInviteeId = await createTestUser(`legacy-${randomUUID()}@test.local`, false, null)
+
+      await client.query('BEGIN')
+      try {
+        await setAuthUser(client, legacyInviteeId)
+        await expectRejects(client, `SELECT public.join_business('invalid-legacy-code')`)
+
+        const returnedTenantId = (await client.query(`SELECT public.join_business($1) AS tid`, [legacyCode])).rows[0].tid as string
+        expect(returnedTenantId).toBe(t1)
+
+        await client.query('RESET ROLE')
+        const staffRow = (await client.query(`SELECT is_admin, tenant_id, permissions FROM public.profiles WHERE id = $1`, [legacyInviteeId])).rows[0]
+        expect(staffRow.is_admin).toBe(false)
+        expect(staffRow.tenant_id).toBe(t1)
         expect(staffRow.permissions).toEqual({
           can_record_sales: true,
           can_view_history: true,
@@ -970,11 +1002,11 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
 
         // Old code fails; new code succeeds.
         await setAuthUser(client, newStaff)
-        const oldJoin = (await client.query(`SELECT public.join_business($1) AS result`, [firstCode])).rows[0].result
+        const oldJoin = (await client.query(`SELECT public.join_business_v2($1) AS result`, [firstCode])).rows[0].result
         expect(oldJoin.ok).toBe(false)
         expect(oldJoin.error_code).toBe('invalid_code')
 
-        const newJoin = (await client.query(`SELECT public.join_business($1) AS result`, [secondCode])).rows[0].result
+        const newJoin = (await client.query(`SELECT public.join_business_v2($1) AS result`, [secondCode])).rows[0].result
         expect(newJoin.ok).toBe(true)
         expect(newJoin.tenant_id).toBe(t1)
 
@@ -1041,13 +1073,13 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       try {
         await setAnon(client)
         await expectRejects(client, `SELECT * FROM public.join_business_rate_limits`)
-        await expectRejects(client, `SELECT public.join_business('anything')`)
+        await expectRejects(client, `SELECT public.join_business_v2('anything')`)
 
         await setAuthUser(client, staff1)
         await expectRejects(client, `SELECT * FROM public.join_business_rate_limits`)
         await expectRejects(client, `DELETE FROM public.join_business_rate_limits`)
         // Users already in a business cannot join another business.
-        await expectRejects(client, `SELECT public.join_business($1)`, [validCode])
+        await expectRejects(client, `SELECT public.join_business_v2($1)`, [validCode])
       } finally {
         await client.query('ROLLBACK')
       }
@@ -1060,7 +1092,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
           await userClient.query('BEGIN')
           try {
             await setAuthUser(userClient, candidateId)
-            const res = (await userClient.query(`SELECT public.join_business($1) AS result`, [code])).rows[0].result
+            const res = (await userClient.query(`SELECT public.join_business_v2($1) AS result`, [code])).rows[0].result
             await userClient.query('COMMIT')
             return res
           } catch (err) {
@@ -1126,7 +1158,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
             await c.query('BEGIN')
             try {
               await setAuthUser(c, candidateId)
-              const res = (await c.query(`SELECT public.join_business($1) AS result`, [`wrong-${idx}`])).rows[0].result
+              const res = (await c.query(`SELECT public.join_business_v2($1) AS result`, [`wrong-${idx}`])).rows[0].result
               await c.query('COMMIT')
               return res
             } catch (err) {
@@ -1162,7 +1194,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
           await userClient.query('BEGIN')
           try {
             await setAuthUser(userClient, candidateId)
-            const res = (await userClient.query(`SELECT public.join_business($1) AS result`, [code])).rows[0].result
+            const res = (await userClient.query(`SELECT public.join_business_v2($1) AS result`, [code])).rows[0].result
             await userClient.query('COMMIT')
             return res
           } catch (err) {
