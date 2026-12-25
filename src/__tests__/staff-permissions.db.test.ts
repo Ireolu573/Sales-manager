@@ -1254,16 +1254,29 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
 
       await client.query('BEGIN')
       try {
-        // Direct anon update must fail.
+        // Direct anon update is silently filtered by RLS (0 rows affected).
         await setAnon(client)
-        await expectRejects(client, `UPDATE public.tenants SET invite_code = 'anonhack1234' WHERE id = $1`, [t1])
+        const anonResult = await client.query(
+          `UPDATE public.tenants SET invite_code = 'anonhack1234' WHERE id = $1`,
+          [t1],
+        )
+        expect(anonResult.rowCount).toBe(0)
 
-        // Direct authenticated admin invite_code update (non-null and null) must fail.
+        await client.query('RESET ROLE')
+        const afterAnon = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t1])).rows[0]
+        expect(afterAnon.invite_code).toBe(t1InitialCode)
+
+        // Direct authenticated admin invite_code update (non-null and null) must be rejected by the trigger.
         await setAuthUser(client, admin1)
         await expectRejects(client, `UPDATE public.tenants SET invite_code = 'adminhack123' WHERE id = $1`, [t1])
         await expectRejects(client, `UPDATE public.tenants SET invite_code = NULL WHERE id = $1`, [t1])
 
+        await client.query('RESET ROLE')
+        const afterAdminAttempt = (await client.query(`SELECT invite_code FROM public.tenants WHERE id = $1`, [t1])).rows[0]
+        expect(afterAdminAttempt.invite_code).toBe(t1InitialCode)
+
         // Updating another column (name) must still succeed.
+        await setAuthUser(client, admin1)
         await client.query(`UPDATE public.tenants SET name = 'Renamed Tenant' WHERE id = $1`, [t1])
 
         // SECURITY DEFINER regenerate_invite_code() must still succeed.
