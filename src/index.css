@@ -224,19 +224,19 @@
   color-scheme: dark;
 }
 
-/* Force portaled Radix content to pick up .dark variables */
+/* Force portaled Radix content to pick up Obsidian Slate .dark variables */
 :root.dark [data-radix-popper-content-wrapper] *,
 :root.dark [data-radix-dialog-content] * {
-  --background: 20 14% 8%;
-  --card: 20 14% 11%;
-  --card-foreground: 36 20% 92%;
-  --popover: 20 14% 11%;
-  --popover-foreground: 36 20% 92%;
-  --border: 20 10% 18%;
-  --input: 20 10% 18%;
-  --muted: 20 10% 15%;
-  --muted-foreground: 20 8% 55%;
-  --foreground: 36 20% 92%;
+  --background: 222 35% 6.5%;
+  --card: 221 35% 13%;
+  --card-foreground: 210 40% 98%;
+  --popover: 221 35% 13%;
+  --popover-foreground: 210 40% 98%;
+  --border: 217 28% 22%;
+  --input: 217 28% 22%;
+  --muted: 217 28% 18%;
+  --muted-foreground: 215 20% 65%;
+  --foreground: 210 40% 98%;
 }
 
 
@@ -265,11 +265,8 @@ body { background: hsl(var(--background)); }
   background: hsl(var(--background));
   color: hsl(var(--foreground));
 }
-.agriledger-app aside {
-  background-color: hsl(var(--card));
-}
-.agriledger-app header {
-  border-color: #CBD5E1;
+:root:not(.dark) .agriledger-app header {
+  border-color: #E2E8F0;
   box-shadow: none;
 }
 .agriledger-app main {
@@ -277,18 +274,18 @@ body { background: hsl(var(--background)); }
 }
 .agriledger-app main > .slide-up {
   width: 100%;
-  max-width: none;
+  max-width: 1600px;
   min-width: 0;
 }
 
-/* Keep each workspace aligned to the full desktop content area. */
+/* Keep each workspace aligned to the desktop content area. */
 .agriledger-app main > .slide-up > * {
   width: 100%;
   min-width: 0;
 }
-.agriledger-app [data-slot="card"],
-.agriledger-app .rounded-xl.border,
-.agriledger-app .rounded-2xl.border {
+:root:not(.dark) .agriledger-app [data-slot="card"],
+:root:not(.dark) .agriledger-app .rounded-xl.border,
+:root:not(.dark) .agriledger-app .rounded-2xl.border {
   border-color: #E2E8F0;
 }
 .agriledger-app [data-slot="card"] {
@@ -300,40 +297,40 @@ body { background: hsl(var(--background)); }
 .agriledger-app [role="combobox"] {
   min-height: 44px;
   border-radius: 10px;
+}
+:root:not(.dark) .agriledger-app input:not([type="checkbox"]):not([type="radio"]),
+:root:not(.dark) .agriledger-app textarea,
+:root:not(.dark) .agriledger-app [role="combobox"] {
   border-color: #CBD5E1;
   background: hsl(var(--card));
 }
 .agriledger-app button {
   -webkit-tap-highlight-color: transparent;
 }
-.agriledger-app .bg-primary {
-  background-color: #0F172A;
+:root:not(.dark) .agriledger-app .bg-primary {
+  background-color: #111C3A;
 }
-.agriledger-app .text-primary {
+:root:not(.dark) .agriledger-app .text-primary {
   color: #16A34A;
 }
-.agriledger-app .bg-primary\/10 {
+:root:not(.dark) .agriledger-app .bg-primary\/10 {
   background-color: #DCFCE7;
 }
-.agriledger-app .text-success {
+:root:not(.dark) .agriledger-app .text-success {
   color: #166534;
 }
-.agriledger-app .text-warning {
+:root:not(.dark) .agriledger-app .text-warning {
   color: #92400E;
 }
-.agriledger-app .text-destructive {
+:root:not(.dark) .agriledger-app .text-destructive {
   color: #991B1B;
 }
-.agriledger-app .border-border {
-  border-color: #CBD5E1;
-}
-.agriledger-app nav button[aria-current="page"] {
-  background: #F0FDF4;
-  color: #166534;
+:root:not(.dark) .agriledger-app .border-border {
+  border-color: #E2E8F0;
 }
 .agriledger-app .fixed.bottom-0 {
   padding-bottom: env(safe-area-inset-bottom);
-  background: hsl(var(--card) / 0.98);
+  background: hsl(var(--card) / 0.96);
   backdrop-filter: blur(16px);
 }
 .agriledger-app .fixed.bottom-0 button {
