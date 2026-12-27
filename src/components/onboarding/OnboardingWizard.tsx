@@ -24,16 +24,6 @@ interface Props {
 
 const TOTAL_STEPS = 5
 
-// Default permissions for new staff members joining an existing business
-const DEFAULT_STAFF_PERMISSIONS = {
-  can_record_sales: true,
-  can_view_history: true,
-  can_view_stock: false,
-  can_add_stock: false,
-  can_view_analytics: false,
-  can_manage_credit: false,
-}
-
 export default function OnboardingWizard({ userId, email, tenantId, company, onComplete }: Props) {
   // If a tenant already exists, resume at its saved step. Otherwise start at step 1.
   const [step, setStep] = useState(tenantId ? (company.onboarding_step || 2) : 1)
@@ -70,9 +60,9 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { data: tenantId, error } = await supabase.rpc('create_business' as never, {
+      const { data: tenantId, error } = await supabase.rpc('create_business', {
         p_name: companyName, p_app_name: appName, p_brand_color: brandColor, p_logo_emoji: logoEmoji,
-      } as never)
+      })
       if (error || !tenantId) throw error || new Error('Failed to create business')
       setLocalTenantId(tenantId as string)
       setStep(2)
@@ -91,8 +81,29 @@ export default function OnboardingWizard({ userId, email, tenantId, company, onC
     setError('')
 
     try {
-      const { error } = await supabase.rpc('join_business' as never, { p_invite_code: joinCode } as never)
+      const { data, error } = await supabase.rpc('join_business_v2', { p_invite_code: joinCode })
       if (error) throw error
+
+      const result = data as {
+        ok?: boolean
+        tenant_id?: string | null
+        error_code?: string | null
+        message?: string | null
+        retry_after_seconds?: number | null
+      } | null
+
+      if (!result || result.ok !== true) {
+        if (result?.error_code === 'rate_limited') {
+          if (typeof result.retry_after_seconds === 'number' && Number.isFinite(result.retry_after_seconds) && result.retry_after_seconds > 0) {
+            const waitMinutes = Math.ceil(result.retry_after_seconds / 60)
+            throw new Error(
+              `Too many invalid invite code attempts. Try again in about ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'}.`,
+            )
+          }
+          throw new Error(result.message || 'Too many invalid invite code attempts. Please try again later.')
+        }
+        throw new Error(result?.message || 'Invalid invite code')
+      }
 
       onComplete()
     } catch (err: any) {

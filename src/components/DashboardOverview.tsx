@@ -1,3 +1,4 @@
+import { fetchAllCreditPaymentsKeyset, fetchAllSalesKeyset } from '@/lib/sales-pagination'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/integrations/supabase/client'
 import type { Permissions, Sale } from '@/lib/types'
@@ -79,15 +80,18 @@ export default function DashboardOverview({ userId, tenantId, permissions, onSwi
   } = useQuery({
     queryKey: ['dashboard-credit', tenantId, userId],
     queryFn: async () => {
-      const [{ data: creditSales, error: salesError }, { data: payments, error: paymentsError }] = await Promise.all([
-        supabase.from('sales').select('id, customer_name, total_amount')
-          .eq('tenant_id', tenantId)
-          .eq('user_id', userId)
-          .eq('payment_method', 'credit'),
-        (supabase as any).from('credit_payments').select('sale_id, amount').eq('tenant_id', tenantId),
+      const [creditSales, payments] = await Promise.all([
+        fetchAllSalesKeyset<{ id: string; customer_name: string | null; total_amount: number; created_at: string }>({
+          tenantId,
+          userId,
+          select: 'id, customer_name, total_amount, created_at',
+          paymentMethod: 'credit',
+        }),
+        fetchAllCreditPaymentsKeyset<{ id: string; sale_id: string; amount: number; received_at: string }>({
+          tenantId,
+          select: 'id, sale_id, amount, received_at',
+        }),
       ])
-      if (salesError) throw salesError
-      if (paymentsError) throw paymentsError
       const paidBySale = (payments || []).reduce((acc: Record<string, number>, row: { sale_id: string; amount: number }) => {
         acc[row.sale_id] = (acc[row.sale_id] || 0) + Number(row.amount)
         return acc

@@ -8,6 +8,7 @@ import { useMemo } from 'react'
 import { TrendingUp, ShoppingCart, Package, Zap, Trophy } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/integrations/supabase/client'
+import { fetchAllSalesKeyset, getLocalDateString } from '@/lib/sales-pagination'
 import type { Sale } from '@/lib/types'
 
 interface Props {
@@ -17,23 +18,18 @@ interface Props {
 }
 
 export default function TodaySummaryCard({ userId, tenantId, isAdmin }: Props): import("react/jsx-runtime").JSX.Element {
-  const today = new Date().toISOString().split('T')[0]
+  const today = getLocalDateString()
 
-  // Re-uses the same cache key as Analytics / SalesTable — zero extra requests
-  const { data: sales = [], isLoading } = useQuery<Sale[]>({
-    queryKey: ['sales', tenantId, userId, isAdmin],
-    queryFn: async () => {
-      const query = isAdmin
-        ? supabase.from('sales').select('*').eq('tenant_id', tenantId).order('sale_date', { ascending: false })
-        : supabase.from('sales').select('*').eq('user_id', userId).eq('tenant_id', tenantId).order('sale_date', { ascending: false })
-      const { data, error } = await query
-      if (error) throw error
-      return (data || []) as Sale[]
-    },
+  const { data: todaySales = [], isLoading, isError, error, refetch } = useQuery<Sale[]>({
+    queryKey: ['today-sales', tenantId, userId, isAdmin, today],
+    queryFn: () => fetchAllSalesKeyset<Sale>({
+      tenantId,
+      userId: isAdmin ? undefined : userId,
+      saleDateFrom: today,
+      saleDateTo: today,
+    }),
     enabled: !!tenantId,
   })
-
-  const todaySales = useMemo(() => sales.filter(s => s.sale_date === today), [sales, today])
 
   const totalRevenue = todaySales.reduce((s, r) => s + Number(r.total_amount), 0)
   const totalCount = todaySales.length
@@ -45,6 +41,23 @@ export default function TodaySummaryCard({ userId, tenantId, isAdmin }: Props): 
   const topItem = Object.entries(byItem).sort((a, b) => b[1] - a[1])[0]
 
   const dayName = new Date().toLocaleDateString('en-NG', { weekday: 'long' })
+
+  if (isError) {
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 flex items-center justify-between gap-3">
+        <p className="text-xs font-medium text-destructive">
+          {(error as Error)?.message || 'Failed to load today summary.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="text-xs font-medium underline underline-offset-2 text-destructive"
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
 
   if (isLoading) {
     return (

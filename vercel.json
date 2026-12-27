@@ -4,6 +4,7 @@
     { "source": "/app/:path*", "destination": "/app.html" },
     { "source": "/login", "destination": "/app.html" },
     { "source": "/register", "destination": "/app.html" },
+    { "source": "/reset-password", "destination": "/app.html" },
     { "source": "/owner", "destination": "/app.html" }
   ],
   "headers": [

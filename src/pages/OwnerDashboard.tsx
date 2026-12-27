@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, CreditCard, LogOut, RefreshCw, ShoppingBag, Users } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
+import { clearTenantQueryCache } from '@/App'
 import { supabase } from '@/integrations/supabase/client'
 import AgriLedgerLogo from '@/components/brand/AgriLedgerLogo'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,7 @@ export default function OwnerDashboard() {
   }, [loading, user])
 
   const signOut = async () => {
+    clearTenantQueryCache()
     await supabase.auth.signOut()
     navigate('/login', { replace: true })
   }

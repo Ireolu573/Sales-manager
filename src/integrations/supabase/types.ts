@@ -549,8 +549,19 @@ export type Database = {
           total_stock: number
         }[]
       }
+      has_staff_permission: {
+        Args: { p_permission_key: string }
+        Returns: boolean
+      }
       is_tenant_admin: { Args: never; Returns: boolean }
+      remove_staff_member: { Args: { p_target_user_id: string }; Returns: undefined }
+      update_staff_permissions: {
+        Args: { p_permissions: Json; p_target_user_id: string }
+        Returns: Json
+      }
       join_business: { Args: { p_invite_code: string }; Returns: string }
+      join_business_v2: { Args: { p_invite_code: string }; Returns: Json }
+      regenerate_invite_code: { Args: never; Returns: string }
       record_credit_payment: {
         Args: {
           p_amount: number

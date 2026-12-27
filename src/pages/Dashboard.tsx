@@ -1,6 +1,7 @@
 import { useState, lazy, Suspense, useEffect, useCallback } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { clearTenantQueryCache } from '@/App'
 import type { Tab, Permissions } from '@/lib/types'
 import { supabase } from '@/integrations/supabase/client'
 import AuthPage from '@/components/AuthPage'
@@ -116,7 +117,7 @@ export default function Dashboard() {
   // 📶 Offline queue: flush pending sales when connection returns
   const handleOnline = useCallback(async () => {
     setOnline(true)
-    const pending = getQueueLength()
+    const pending = getQueueLength(user?.id, tenantId)
     if (pending === 0) return
 
     toast({
@@ -124,7 +125,7 @@ export default function Dashboard() {
       description: `Syncing ${pending} queued sale${pending > 1 ? 's' : ''}…`,
     })
 
-    const synced = await flushQueue()
+    const synced = await flushQueue(user?.id, tenantId)
     if (synced > 0) {
       // Invalidate so SaleForm, SalesTable, Analytics all refresh
       queryClient.invalidateQueries({ queryKey: ['sales'] })
@@ -133,7 +134,7 @@ export default function Dashboard() {
         description: `${synced} sale${synced > 1 ? 's' : ''} pushed to the server.`,
       })
     }
-  }, [queryClient, toast])
+  }, [queryClient, tenantId, toast, user?.id])
 
   useEffect(() => {
     const off = () => setOnline(false)
@@ -532,7 +533,7 @@ export default function Dashboard() {
             <Button
               variant="ghost"
               className="justify-start gap-3 h-11 w-full text-destructive hover:text-destructive hover:bg-destructive/10"
-              onClick={() => { setShowMenu(false); supabase.auth.signOut() }}
+              onClick={() => { setShowMenu(false); clearTenantQueryCache(); void supabase.auth.signOut() }}
             >
               <LogOut size={16} />
               Sign out

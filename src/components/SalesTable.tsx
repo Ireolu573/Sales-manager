@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { SkeletonRowList } from '@/components/ui/loading-skeletons'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { supabase } from '@/integrations/supabase/client'
+import { fetchAllSalesKeyset } from '@/lib/sales-pagination'
 import type { Sale } from '@/lib/types'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -77,24 +78,25 @@ export default function SalesTable({ userId, tenantId, isAdmin }: Props) {
 
   const hasDateFilter = !!(dateFrom || dateTo || timeFrom || timeTo)
 
-  const { data: sales = [], isLoading: loading } = useQuery({
-    queryKey: ['sales', tenantId],
+  const { data: sales = [], isLoading: loading, isError, error, refetch } = useQuery({
+    queryKey: ['sales', tenantId, userId, isAdmin, dateFrom, dateTo],
     queryFn: async () => {
-      const query = isAdmin
-        ? supabase.from('sales').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
-        : supabase.from('sales').select('*').eq('user_id', userId).eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(500)
+      const salesData = await fetchAllSalesKeyset<SaleWithStaff>({
+        tenantId,
+        userId: isAdmin ? undefined : userId,
+        saleDateFrom: dateFrom || undefined,
+        saleDateTo: dateTo || undefined,
+      })
 
-      const { data: salesData } = await query
-      if (!salesData) return []
-
-      if (isAdmin) {
+      if (isAdmin && salesData.length > 0) {
         const { data: profiles } = await supabase.from('profiles').select('id, email').eq('tenant_id', tenantId)
         const emailMap: Record<string, string> = {}
         profiles?.forEach(p => { if (p.id && p.email) emailMap[p.id] = p.email })
-        return (salesData as unknown as SaleWithStaff[]).map(s => ({ ...s, staff_email: emailMap[s.user_id || ''] || undefined }))
+        return salesData.map(s => ({ ...s, staff_email: emailMap[s.user_id || ''] || undefined }))
       }
-      return salesData as unknown as SaleWithStaff[]
-    }
+      return salesData
+    },
+    enabled: !!tenantId,
   })
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -253,7 +255,18 @@ export default function SalesTable({ userId, tenantId, isAdmin }: Props) {
         </div>
       )}
 
-      {loading ? (
+      {isError ? (
+        <Card className="border-destructive/40 bg-destructive/5">
+          <CardContent className="py-10 text-center space-y-3">
+            <p className="text-sm font-medium text-destructive">
+              {(error as Error)?.message || 'Failed to load sales records.'}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      ) : loading ? (
         <SkeletonRowList count={5} />
       ) : filtered.length === 0 ? (
         <Card className="border-border/50">

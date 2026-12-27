@@ -39,7 +39,11 @@ export default function DomainController({ userId, tenantId, company, onClose, o
       })
   }
 
-  const reloadInviteCode = () => {
+  const reloadInviteCode = (newCode?: string) => {
+    if (newCode) {
+      setInviteCode(newCode)
+      return
+    }
     supabase
       .from('tenants')
       .select('invite_code')

@@ -9,7 +9,7 @@ import { VitePWA } from "vite-plugin-pwa";
 // /register locally never mounts the React application.
 const rewriteAppRoutes = (req: { url?: string }) => {
   const requestUrl = new URL(req.url || '/', 'http://localhost')
-  if (/^\/(?:app(?:\/.*)?|login|register|owner)$/.test(requestUrl.pathname)) {
+  if (/^\/(?:app(?:\/.*)?|login|register|reset-password|owner)$/.test(requestUrl.pathname)) {
     req.url = `/app.html${requestUrl.search}`
   }
 }
@@ -33,10 +33,11 @@ const appRouteFallback = (): Plugin => ({
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: "::",
-    port: 8080,
-    hmr: {
-      overlay: false,
+  host: "::",
+  port: 8081,
+  strictPort: true,
+  hmr: {
+    overlay: false,
     },
   },
   plugins: [
@@ -56,6 +57,7 @@ export default defineConfig(({ mode }) => ({
           /^\/login$/,
           /^\/register$/,
           /^\/owner$/,
+          /^\/reset-password$/,
         ],
         navigateFallbackDenylist: [/^\/$/, /^\/index\.html$/],
       },
