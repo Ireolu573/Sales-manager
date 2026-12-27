@@ -7,6 +7,7 @@
 @tailwind utilities;
 
 @layer base {
+
   /* ── Light mode (default) ─────────────────────────────────────── */
   :root {
     --background: 210 40% 98%;
@@ -66,61 +67,78 @@
     --chart-5: 0 72% 51%;
   }
 
-  /* ── Dark mode (Obsidian Slate Studio Theme) ─────────────────── */
+
+  /* ── Dark Mode: Midnight Navy ───────────────────────── */
+
   .dark {
-    --background: 222 35% 6.5%;
-    --foreground: 210 40% 98%;
+    /* Main surfaces */
+    --background: 220 45% 7%;
+    --foreground: 216 35% 95%;
 
-    --card: 221 35% 13%;
-    --card-foreground: 210 40% 98%;
+    /* Cards and elevated surfaces */
+    --card: 218 40% 13%;
+    --card-foreground: 216 35% 95%;
 
-    --popover: 221 35% 13%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 218 40% 15%;
+    --popover-foreground: 216 35% 95%;
 
-    --primary: 222 47% 11%;
-    --brand-accent: 142 70% 45%;
-    --primary-foreground: 0 0% 100%;
+    /* Primary actions */
+    --primary: 214 100% 67%;
+    --primary-foreground: 220 45% 9%;
 
-    --secondary: 217 28% 18%;
-    --secondary-foreground: 210 40% 90%;
+    --brand-accent: 153 65% 46%;
 
-    --muted: 217 28% 18%;
-    --muted-foreground: 215 20% 65%;
+    /* Secondary surfaces */
+    --secondary: 218 32% 18%;
+    --secondary-foreground: 215 30% 91%;
 
-    --accent: 217 28% 20%;
-    --accent-foreground: 210 40% 98%;
+    /* Muted surfaces */
+    --muted: 218 32% 17%;
+    --muted-foreground: 216 17% 65%;
 
-    --destructive: 343 89% 60%;
+    /* Interactive accents */
+    --accent: 218 32% 21%;
+    --accent-foreground: 216 35% 96%;
+
+    /* Status colours */
+    --destructive: 354 78% 59%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 160 84% 39%;
+    --success: 153 65% 43%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 20 14% 10%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 220 45% 9%;
 
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
+    --info: 214 100% 67%;
+    --info-foreground: 220 45% 9%;
 
-    --border: 217 28% 22%;
-    --input: 217 28% 22%;
-    --ring: 222 47% 11%;
+    /* Borders and inputs */
+    --border: 218 27% 23%;
+    --input: 218 27% 23%;
+    --ring: 214 100% 67%;
 
-    --chart-1: 142 70% 45%;
-    --chart-2: 160 84% 39%;
-    --chart-3: 217 91% 60%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 343 89% 60%;
+    /* Charts */
+    --chart-1: 214 100% 67%;
+    --chart-2: 153 65% 46%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 270 75% 72%;
+    --chart-5: 354 78% 59%;
 
-    --sidebar-background: 222 35% 6.5%;
-    --sidebar-foreground: 215 20% 65%;
-    --sidebar-primary: 222 47% 11%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 217 28% 18%;
-    --sidebar-accent-foreground: 210 40% 90%;
-    --sidebar-border: 217 28% 22%;
-    --sidebar-ring: 222 47% 11%;
+    /* Sidebar */
+    --sidebar-background: 220 45% 8%;
+    --sidebar-foreground: 216 20% 75%;
+
+    --sidebar-primary: 214 100% 67%;
+    --sidebar-primary-foreground: 220 45% 9%;
+
+    --sidebar-accent: 218 32% 17%;
+    --sidebar-accent-foreground: 216 35% 95%;
+
+    --sidebar-border: 218 27% 20%;
+    --sidebar-ring: 214 100% 67%;
   }
+
 
   .theme {
     --font-heading: 'Outfit', 'Inter', system-ui, sans-serif;
@@ -139,7 +157,10 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, .font-display {
+  h1,
+  h2,
+  h3,
+  .font-display {
     font-family: 'Inter', system-ui, sans-serif;
     letter-spacing: -0.02em;
   }
@@ -157,6 +178,7 @@
 
 /* Fix for iOS Safari auto-zoom on input focus */
 @media (max-width: 768px) {
+
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
@@ -166,45 +188,113 @@
 
 /* ── Animations ─────────────────────── */
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes slideIn {
-  from { opacity: 0; transform: translateX(-8px); }
-  to   { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 @keyframes popIn {
-  0%   { opacity: 0; transform: scale(0.95); }
-  60%  { transform: scale(1.02); }
-  100% { opacity: 1; transform: scale(1); }
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  60% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
 }
 
-.fade-in  { animation: fadeIn 0.25s ease forwards; }
-.slide-up { animation: slideUp 0.3s ease forwards; }
-.slide-in { animation: slideIn 0.25s ease forwards; }
-.pop-in   { animation: popIn 0.3s ease forwards; }
+.fade-in {
+  animation: fadeIn 0.25s ease forwards;
+}
 
-.stagger > *:nth-child(1) { animation: slideUp 0.25s ease 0.00s both; }
-.stagger > *:nth-child(2) { animation: slideUp 0.25s ease 0.05s both; }
-.stagger > *:nth-child(3) { animation: slideUp 0.25s ease 0.10s both; }
-.stagger > *:nth-child(4) { animation: slideUp 0.25s ease 0.15s both; }
-.stagger > *:nth-child(5) { animation: slideUp 0.25s ease 0.20s both; }
-.stagger > *:nth-child(6) { animation: slideUp 0.25s ease 0.25s both; }
+.slide-up {
+  animation: slideUp 0.3s ease forwards;
+}
 
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.slide-in {
+  animation: slideIn 0.25s ease forwards;
+}
+
+.pop-in {
+  animation: popIn 0.3s ease forwards;
+}
+
+.stagger>*:nth-child(1) {
+  animation: slideUp 0.25s ease 0.00s both;
+}
+
+.stagger>*:nth-child(2) {
+  animation: slideUp 0.25s ease 0.05s both;
+}
+
+.stagger>*:nth-child(3) {
+  animation: slideUp 0.25s ease 0.10s both;
+}
+
+.stagger>*:nth-child(4) {
+  animation: slideUp 0.25s ease 0.15s both;
+}
+
+.stagger>*:nth-child(5) {
+  animation: slideUp 0.25s ease 0.20s both;
+}
+
+.stagger>*:nth-child(6) {
+  animation: slideUp 0.25s ease 0.25s both;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
 /* Glass card effect */
 .glass-card {
@@ -259,42 +349,53 @@
   --destructive: 0 63% 33%;
   --radius: 0.875rem;
 }
-body { background: hsl(var(--background)); }
+
+body {
+  background: hsl(var(--background));
+}
+
 .agriledger-app {
   min-height: 100dvh;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
 }
+
 .agriledger-app aside {
   background-color: hsl(var(--card));
 }
+
 .agriledger-app header {
   border-color: #CBD5E1;
   box-shadow: none;
 }
+
 .agriledger-app main {
   scrollbar-gutter: stable;
 }
-.agriledger-app main > .slide-up {
+
+.agriledger-app main>.slide-up {
   width: 100%;
   max-width: none;
   min-width: 0;
 }
 
 /* Keep each workspace aligned to the full desktop content area. */
-.agriledger-app main > .slide-up > * {
+.agriledger-app main>.slide-up>* {
   width: 100%;
   min-width: 0;
 }
+
 .agriledger-app [data-slot="card"],
 .agriledger-app .rounded-xl.border,
 .agriledger-app .rounded-2xl.border {
   border-color: #E2E8F0;
 }
+
 .agriledger-app [data-slot="card"] {
   border-radius: 16px;
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.035);
 }
+
 .agriledger-app input:not([type="checkbox"]):not([type="radio"]),
 .agriledger-app textarea,
 .agriledger-app [role="combobox"] {
@@ -303,61 +404,77 @@ body { background: hsl(var(--background)); }
   border-color: #CBD5E1;
   background: hsl(var(--card));
 }
+
 .agriledger-app button {
   -webkit-tap-highlight-color: transparent;
 }
+
 .agriledger-app .bg-primary {
   background-color: #0F172A;
 }
+
 .agriledger-app .text-primary {
   color: #16A34A;
 }
+
 .agriledger-app .bg-primary\/10 {
   background-color: #DCFCE7;
 }
+
 .agriledger-app .text-success {
   color: #166534;
 }
+
 .agriledger-app .text-warning {
   color: #92400E;
 }
+
 .agriledger-app .text-destructive {
   color: #991B1B;
 }
+
 .agriledger-app .border-border {
   border-color: #CBD5E1;
 }
+
 .agriledger-app nav button[aria-current="page"] {
   background: #F0FDF4;
   color: #166534;
 }
+
 .agriledger-app .fixed.bottom-0 {
   padding-bottom: env(safe-area-inset-bottom);
   background: hsl(var(--card) / 0.98);
   backdrop-filter: blur(16px);
 }
+
 .agriledger-app .fixed.bottom-0 button {
   min-height: 54px;
 }
+
 @media (min-width: 1024px) {
   .agriledger-app main {
     padding-top: 28px;
     padding-bottom: 40px;
   }
+
   .agriledger-app aside nav button {
     min-height: 46px;
   }
 }
+
 @media (max-width: 1023px) {
   .agriledger-app {
     min-height: 100dvh;
     height: 100dvh;
     overflow: hidden;
   }
+
   .agriledger-app header {
     flex: 0 0 auto;
     padding-top: env(safe-area-inset-top);
   }
+
   .agriledger-app main {
     min-height: 0;
     flex: 1 1 auto;
@@ -365,33 +482,42 @@ body { background: hsl(var(--background)); }
     overscroll-behavior-y: contain;
     padding: 16px 14px calc(92px + env(safe-area-inset-bottom));
   }
-  .agriledger-app main > div > .slide-up {
+
+  .agriledger-app main>div>.slide-up {
     padding-bottom: 8px;
   }
+
   .agriledger-app .fixed.bottom-0 {
     padding-bottom: max(5px, env(safe-area-inset-bottom));
   }
+
   .agriledger-app .fixed.bottom-0 button {
     min-height: 58px;
     padding-inline: 6px;
   }
+
   .agriledger-app [data-slot="card"] {
     border-radius: 14px;
   }
+
   .agriledger-app form {
     min-width: 0;
   }
+
   .agriledger-app table {
     min-width: 620px;
   }
 }
+
 @media (max-width: 420px) {
   .agriledger-app main {
     padding-inline: 11px;
   }
+
   .agriledger-app .fixed.bottom-0 button span {
     font-size: 10px;
   }
+
   .agriledger-app h1 {
     font-size: 24px;
   }
