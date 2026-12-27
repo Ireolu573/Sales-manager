@@ -2,6 +2,8 @@
 -- Creates public.sales_transactions and updates public.record_sales_transaction
 -- to prevent duplicate sales and duplicate inventory deductions on retries.
 
+BEGIN;
+
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS public.sales_transactions (
@@ -263,3 +265,5 @@ $$;
 
 REVOKE ALL ON FUNCTION public.record_sales_transaction(uuid, jsonb, date, text, text, text, boolean, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.record_sales_transaction(uuid, jsonb, date, text, text, text, boolean, text, text) TO authenticated;
+
+COMMIT;
