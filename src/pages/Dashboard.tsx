@@ -9,7 +9,7 @@ import AgriLedgerLogo from '@/components/brand/AgriLedgerLogo'
 import OnboardingWizard from '@/components/onboarding/OnboardingWizard'
 import DomainController from '@/components/DomainController'
 import AccountModal from '@/components/AccountModal'
-import { Menu, Settings, Wifi, WifiOff, LogOut, UserCircle, Sun, Moon, NotebookPen, History, Package, BarChart3, CreditCard, Keyboard } from 'lucide-react'
+import { Menu, Settings, Wifi, WifiOff, LogOut, UserCircle, Sun, Moon, NotebookPen, History, Package, BarChart3, CreditCard, Keyboard, LayoutDashboard, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useQueryClient } from '@tanstack/react-query'
@@ -29,13 +29,13 @@ const Analytics = lazy(() => import('@/components/Analytics'))
 const InventoryOverview = lazy(() => import('@/components/InventoryOverview'))
 
 const NAV_TABS = [
-  { id: 'dashboard' as Tab, label: 'Dashboard', icon: BarChart3, perm: null },
-  { id: 'record' as Tab, label: 'New sale', icon: NotebookPen, perm: 'can_record_sales' as const },
-  { id: 'history' as Tab, label: 'Sales history', icon: History, perm: 'can_view_history' as const },
-  { id: 'stock' as Tab, label: 'Inventory', icon: Package, perm: 'can_view_stock' as const },
-  { id: 'credit' as Tab, label: 'Customers', icon: CreditCard, perm: 'can_manage_credit' as const },
-  { id: 'analytics' as Tab, label: 'Reports', icon: BarChart3, perm: 'can_view_analytics' as const },
-  { id: 'settings' as Tab, label: 'Settings', icon: Settings, perm: null },
+  { id: 'dashboard' as Tab, label: 'Dashboard', subtitle: 'Overview of your business activity', icon: LayoutDashboard, perm: null },
+  { id: 'record' as Tab, label: 'New sale', subtitle: 'Record cash, transfer, POS, or credit sales', icon: NotebookPen, perm: 'can_record_sales' as const },
+  { id: 'history' as Tab, label: 'Sales history', subtitle: 'Review and filter completed sales', icon: History, perm: 'can_view_history' as const },
+  { id: 'stock' as Tab, label: 'Inventory', subtitle: 'Monitor stock levels and record restocks', icon: Package, perm: 'can_view_stock' as const },
+  { id: 'credit' as Tab, label: 'Customers', subtitle: 'Track customer directory and credit balances', icon: CreditCard, perm: 'can_manage_credit' as const },
+  { id: 'analytics' as Tab, label: 'Reports', subtitle: 'Sales performance and business insights', icon: BarChart3, perm: 'can_view_analytics' as const },
+  { id: 'settings' as Tab, label: 'Settings', subtitle: 'Manage business profile, catalogue, and team', icon: Settings, perm: null },
 ]
 
 const VALID_TABS: Tab[] = NAV_TABS.map(tab => tab.id)
@@ -212,24 +212,14 @@ export default function Dashboard() {
     onToggleDark: toggleTheme,
   })
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const savedTheme = localStorage.getItem('theme')
-    if (savedTheme === 'dark') {
-      document.documentElement.classList.add('dark')
-    } else if (savedTheme === 'light') {
-      document.documentElement.classList.remove('dark')
-    }
-  }, [])
-
   const visibleTabs = NAV_TABS.filter(t => (t.id !== 'settings' || isAdmin) && (!t.perm || permissions[t.perm as keyof Permissions]))
   const mobileTabs = visibleTabs.filter(t => ['dashboard', 'record', 'stock', 'credit'].includes(t.id))
+  const activeTabMeta = NAV_TABS.find(t => t.id === tab) ?? NAV_TABS[0]
   const handleCompanyUpdated = (c: typeof company) => {
     setCompany(c)
     if (c?.brand_color) applyBrandColor(c.brand_color)
   }
-  const queuedCount = getQueueLength()
+  const queuedCount = getQueueLength(user?.id, tenantId)
 
   // ── Early returns (guards) ──
   if (loading) {
@@ -258,84 +248,123 @@ export default function Dashboard() {
   return (
     <div className="agriledger-app h-screen bg-background flex flex-col overflow-hidden">
       {/* Desktop navigation — mobile uses the bottom navigation below. */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-64 flex-col border-r border-border bg-card">
-        <div className="flex h-20 items-center gap-3 border-b border-border px-6">
-          <AgriLedgerLogo size={42} />
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-64 flex-col border-r border-white/10 bg-gradient-to-b from-[#0E1730] via-[#111C3A] to-[#0D162C] text-white">
+        <div className="flex h-20 items-center gap-3 border-b border-white/10 px-5">
+          <AgriLedgerLogo size={40} />
           <div className="min-w-0">
-            <p className="truncate text-base font-bold tracking-tight text-foreground">{company.company_name}</p>
-            <p className="truncate text-xs text-muted-foreground">Sales & inventory</p>
+            <p className="truncate text-[15px] font-bold tracking-tight text-white">{company.company_name}</p>
+            <p className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-emerald-300/90">AgriLedger</p>
           </div>
         </div>
-        <div className="px-4 pt-7 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Workspace</div>
-        <nav className="flex-1 space-y-1 px-3">
-          {visibleTabs.map(t => (
-            <button
-              key={t.id}
-              onClick={() => switchTab(t.id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors ${
-                tab === t.id
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-              aria-current={tab === t.id ? 'page' : undefined}
-            >
-              <t.icon size={18} strokeWidth={tab === t.id ? 2.3 : 1.9} />
-              <span>{t.label}</span>
-              {tab === t.id && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
-            </button>
-          ))}
+        <div className="px-5 pt-6 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Workspace</div>
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
+          {visibleTabs.map(t => {
+            const isActive = tab === t.id
+            return (
+              <button
+                key={t.id}
+                onClick={() => switchTab(t.id)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 ${
+                  isActive
+                    ? 'bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/25'
+                    : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                }`}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <t.icon size={18} strokeWidth={isActive ? 2.25 : 1.85} className={isActive ? 'text-emerald-300' : 'text-slate-400'} />
+                <span className="truncate">{t.label}</span>
+                {isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300" />}
+              </button>
+            )
+          })}
         </nav>
-        <div className="border-t border-border p-4">
-          {!isAdmin && (
+        <div className="space-y-2 border-t border-white/10 p-3">
+          <div className="flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-2.5">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+            <span className="text-xs font-medium text-slate-200">{online ? 'Connected' : 'Offline mode'}</span>
+            {!online && queuedCount > 0 && (
+              <span className="ml-auto rounded-full bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
+                {queuedCount} queued
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAccount(true)}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-xs font-bold uppercase text-emerald-200">
+              {(user.email || 'U').slice(0, 1)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-white">{user.email}</p>
+              <p className="text-[11px] text-slate-400">{isAdmin ? 'Administrator' : 'Staff member'}</p>
+            </div>
+          </button>
+
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() => setShowMenu(true)}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Open settings"
+              onClick={toggleTheme}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.1]"
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             >
-              <Settings size={18} />
-              <span>Settings</span>
+              {isDark ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{isDark ? 'Light' : 'Dark'}</span>
             </button>
-          )}
-          <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/70 p-3">
-            <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-destructive'}`} />
-            <span className="text-xs font-medium text-muted-foreground">{online ? 'Connected' : 'Offline mode'}</span>
-            {!online && queuedCount > 0 && <span className="ml-auto text-xs font-semibold text-destructive">{queuedCount} queued</span>}
+            <button
+              type="button"
+              onClick={() => { clearTenantQueryCache(); void supabase.auth.signOut() }}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/20"
+            >
+              <LogOut size={14} />
+              <span>Sign out</span>
+            </button>
           </div>
         </div>
       </aside>
 
       {/* Header */}
-      <header className="bg-card/95 backdrop-blur border-b border-border sticky top-0 z-20 shadow-sm lg:ml-64">
-        <div className="mx-auto max-w-none px-4 py-3 lg:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <AgriLedgerLogo size={30} />
-            <div>
-              <div className="font-bold text-foreground text-sm leading-tight">{company.company_name}</div>
-              <div className="text-xs text-muted-foreground leading-tight">AgriLedger</div>
+      <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur lg:ml-64">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-3.5">
+          {/* Mobile brand mark */}
+          <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+            <AgriLedgerLogo size={32} />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold leading-tight text-foreground">{company.company_name}</div>
+              <div className="text-[11px] font-medium leading-tight text-muted-foreground">{activeTabMeta.label}</div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="hidden lg:flex items-center gap-2 pr-3">
+
+          {/* Desktop active page heading */}
+          <div className="hidden min-w-0 lg:block">
+            <h1 className="truncate text-lg font-bold tracking-tight text-foreground leading-tight">{activeTabMeta.label}</h1>
+            <p className="truncate text-xs text-muted-foreground">{activeTabMeta.subtitle}</p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden items-center gap-2 lg:flex">
               {permissions.can_add_stock && (
-                <Button variant="outline" onClick={() => switchTab('stock')} className="h-9 gap-2 rounded-lg">
+                <Button variant="outline" onClick={() => switchTab('stock')} className="h-9 gap-2 rounded-xl border-border">
                   <Package size={15} /> Add stock
                 </Button>
               )}
               {permissions.can_record_sales && (
-                <Button onClick={() => switchTab('record')} className="h-9 gap-2 rounded-lg shadow-sm">
+                <Button onClick={() => switchTab('record')} className="h-9 gap-2 rounded-xl bg-[#111C3A] text-white shadow-sm hover:bg-[#192952] dark:bg-emerald-600 dark:hover:bg-emerald-500">
                   <NotebookPen size={15} /> Record sale
                 </Button>
               )}
             </div>
+
             {/* 📶 Wi-Fi indicator — shows queue count when offline */}
-            <div className="relative">
+            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-muted/70 lg:hidden" aria-label={online ? 'Online' : 'Offline'}>
               {online
-                ? <Wifi size={13} className="text-success" />
-                : <WifiOff size={13} className="text-destructive" />
+                ? <Wifi size={15} className="text-success" />
+                : <WifiOff size={15} className="text-destructive" />
               }
               {!online && queuedCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-destructive text-white text-[9px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-white">
                   {queuedCount}
                 </span>
               )}
@@ -346,27 +375,28 @@ export default function Dashboard() {
               variant="ghost"
               size="icon"
               onClick={() => setShowMenu(true)}
-              className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+              className="h-10 w-10 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Open menu"
               title="Menu"
             >
-              <Menu size={18} />
+              <Menu size={19} />
             </Button>
           </div>
         </div>
 
         {/* 📶 Offline banner — shown when offline with queued sales */}
         {!online && (
-          <div className="bg-destructive/10 border-t border-destructive/20 px-4 py-1.5 text-center">
-            <p className="text-xs text-destructive font-medium">
-              You're offline.{queuedCount > 0 ? ` ${queuedCount} sale${queuedCount > 1 ? 's' : ''} queued — will sync when reconnected.` : ' Sales will be queued until reconnected.'}
+          <div className="border-t border-destructive/20 bg-destructive/10 px-4 py-1.5 text-center">
+            <p className="text-xs font-medium text-destructive">
+              You're offline.{queuedCount > 0 ? ` ${queuedCount} sale${queuedCount > 1 ? 's' : ''} queued, will sync when reconnected.` : ' Sales will be queued until reconnected.'}
             </p>
           </div>
         )}
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-none px-4 py-5 pb-24 overflow-y-auto lg:ml-64 lg:px-8 lg:py-8 lg:pb-10">
-        <div key={animKey} className="slide-up">
+      <main className="flex-1 min-w-0 overflow-y-auto px-4 py-5 pb-24 lg:ml-64 lg:px-8 lg:py-7 lg:pb-10">
+        <div key={animKey} className="slide-up mx-auto w-full max-w-[1600px]">
           <Suspense fallback={<SkeletonPage />}>
             {tab === 'dashboard' && tenantId && (
               <DashboardOverview userId={user.id} tenantId={tenantId} permissions={permissions} onSwitchTab={switchTab} />
@@ -429,24 +459,43 @@ export default function Dashboard() {
         </div>
       </main>
 
-      {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-card border-t border-border z-20 shadow-[0_-4px_16px_-4px_hsl(var(--foreground)/0.06)]">
-        <div className="max-w-2xl mx-auto px-2 py-1.5 flex justify-around lg:hidden">
-          {mobileTabs.map(t => (
-            <button
-              key={t.id}
-              onClick={() => switchTab(t.id)}
-              aria-current={tab === t.id ? 'page' : undefined}
-              aria-label={t.label}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                tab === t.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <t.icon size={20} strokeWidth={tab === t.id ? 2.25 : 2} />
-              <span className="max-w-full truncate text-[11px] font-semibold">{t.id === 'dashboard' ? 'Home' : t.id === 'record' ? 'Sales' : t.id === 'credit' ? 'Customers' : t.label}</span>
-              {tab === t.id && <div className="w-1 h-1 rounded-full bg-primary" />}
-            </button>
-          ))}
+      {/* Bottom Navigation (mobile only) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-card/95 backdrop-blur-md shadow-[0_-4px_20px_-6px_hsl(var(--foreground)/0.08)] lg:hidden"
+      >
+        <div className="mx-auto flex max-w-2xl items-stretch justify-around px-1.5 py-1.5">
+          {mobileTabs.map(t => {
+            const isActive = tab === t.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => switchTab(t.id)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={t.label}
+                className={`flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isActive
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <t.icon size={19} strokeWidth={isActive ? 2.3 : 1.9} />
+                <span className="max-w-full truncate text-[11px] font-semibold leading-none">
+                  {t.id === 'dashboard' ? 'Home' : t.id === 'record' ? 'Sales' : t.id === 'credit' ? 'Customers' : t.label}
+                </span>
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            onClick={() => setShowMenu(true)}
+            aria-label="More options"
+            className="flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MoreHorizontal size={19} strokeWidth={1.9} />
+            <span className="max-w-full truncate text-[11px] font-semibold leading-none">More</span>
+          </button>
         </div>
       </nav>
 
