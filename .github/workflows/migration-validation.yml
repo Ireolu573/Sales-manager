@@ -1,6 +1,9 @@
 name: Migration Validation
 
 on:
+  push:
+    branches:
+      - fix/local-db-reconciliation
   workflow_dispatch:
 
 permissions:
