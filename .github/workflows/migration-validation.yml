@@ -1,0 +1,323 @@
+name: Migration Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-migrations:
+    name: PostgreSQL 17 migration validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      supabase-postgres:
+        image: supabase/postgres:17.12.0.013@sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: ""
+      # This service is created for the workflow and is never a local or production database.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      HISTORICAL_TRANSACTION_MIGRATION: supabase/migrations/20261206070000_sales_transaction_idempotency.sql
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Lint migration transaction control
+        run: node scripts/check-migration-transactions.mjs
+
+      - name: Verify PostgreSQL major version
+        run: |
+          set -euo pipefail
+          major="$(psql "$TEST_DATABASE_URL" -X -Atqc "SHOW server_version_num" | cut -c1-2)"
+          test "$major" = "17" || { echo "Expected PostgreSQL 17, found major version $major." >&2; exit 1; }
+
+      - name: Bootstrap Supabase test prerequisites
+        run: |
+          set -euo pipefail
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+              CREATE ROLE anon NOLOGIN NOINHERIT;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+              CREATE ROLE authenticated NOLOGIN NOINHERIT;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+              CREATE ROLE service_role NOLOGIN NOINHERIT;
+            END IF;
+          END $$;
+          CREATE TABLE IF NOT EXISTS auth.users (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            email text
+          );
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql STABLE
+          AS $$
+            SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid;
+          $$;
+          GRANT USAGE ON SCHEMA public, auth, extensions TO anon, authenticated, service_role;
+          SQL
+
+      - name: Apply migrations and verify historical idempotency backfill
+        run: |
+          set -euo pipefail
+
+          test -f "$HISTORICAL_TRANSACTION_MIGRATION" || {
+            echo "Historical idempotency migration not found: $HISTORICAL_TRANSACTION_MIGRATION" >&2
+            exit 1
+          }
+
+          found_historical_migration=0
+          for migration in supabase/migrations/*.sql; do
+            if [ "$migration" = "$HISTORICAL_TRANSACTION_MIGRATION" ]; then
+              found_historical_migration=1
+              break
+            fi
+            echo "Applying $migration"
+            psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          test "$found_historical_migration" = "1" || {
+            echo "Historical idempotency migration was not found in the ordered migration list." >&2
+            exit 1
+          }
+
+          fixture_values="$(psql "$TEST_DATABASE_URL" -X -At -F '|' -v ON_ERROR_STOP=1 \
+            -c "SELECT gen_random_uuid()::text, gen_random_uuid()::text, gen_random_uuid()::text, gen_random_uuid()::text, 'legacy-backfill-' || gen_random_uuid()::text")"
+          IFS='|' read -r fixture_tenant_id fixture_user_id fixture_product_id fixture_sale_id fixture_transaction_id <<< "$fixture_values"
+          if [ -z "$fixture_tenant_id" ] || [ -z "$fixture_user_id" ] || [ -z "$fixture_product_id" ] || [ -z "$fixture_sale_id" ] || [ -z "$fixture_transaction_id" ]; then
+            echo "Could not generate unique IDs for the legacy sale fixture." >&2
+            exit 1
+          fi
+
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -v fixture_tenant_id="$fixture_tenant_id" \
+            -v fixture_user_id="$fixture_user_id" \
+            -v fixture_product_id="$fixture_product_id" \
+            -v fixture_sale_id="$fixture_sale_id" \
+            -v fixture_transaction_id="$fixture_transaction_id" <<'SQL'
+          INSERT INTO auth.users (id, email)
+          VALUES (:'fixture_user_id'::uuid, 'legacy-backfill-' || :'fixture_user_id' || '@example.invalid');
+
+          INSERT INTO public.tenants (id, name, created_by)
+          VALUES (:'fixture_tenant_id'::uuid, 'Legacy backfill fixture ' || :'fixture_tenant_id', :'fixture_user_id'::uuid);
+
+          UPDATE public.profiles
+          SET tenant_id = :'fixture_tenant_id'::uuid, is_admin = true
+          WHERE id = :'fixture_user_id'::uuid;
+
+          INSERT INTO public.products (id, name, unit_label, unit_price, tenant_id)
+          VALUES (:'fixture_product_id'::uuid, 'Legacy backfill product ' || :'fixture_product_id', 'unit', 1, :'fixture_tenant_id'::uuid);
+
+          INSERT INTO public.product_units (product_id, unit_label, unit_price)
+          VALUES (:'fixture_product_id'::uuid, 'unit', 1);
+
+          SELECT set_config(
+            'request.jwt.claims',
+            jsonb_build_object('sub', :'fixture_user_id')::text,
+            false
+          );
+
+          INSERT INTO public.sales (
+            id, user_id, tenant_id, product_id, item_name, unit_label,
+            quantity, unit_price, payment_method, transaction_id
+          )
+          VALUES (
+            :'fixture_sale_id'::uuid,
+            :'fixture_user_id'::uuid,
+            :'fixture_tenant_id'::uuid,
+            :'fixture_product_id'::uuid,
+            'Legacy backfill product ' || :'fixture_product_id',
+            'unit',
+            1,
+            1,
+            'cash',
+            :'fixture_transaction_id'
+          );
+          SQL
+
+          echo "Applying historical migration without a runner-owned transaction"
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$HISTORICAL_TRANSACTION_MIGRATION"
+
+          backfill_verified="$(psql "$TEST_DATABASE_URL" -X -At -v ON_ERROR_STOP=1 \
+            -v fixture_tenant_id="$fixture_tenant_id" \
+            -v fixture_user_id="$fixture_user_id" \
+            -v fixture_sale_id="$fixture_sale_id" \
+            -v fixture_transaction_id="$fixture_transaction_id" \
+            -c "SELECT EXISTS (
+              SELECT 1
+              FROM public.sales s
+              JOIN public.sales_transactions st
+                ON st.tenant_id = s.tenant_id
+               AND st.transaction_id = s.transaction_id
+              WHERE s.id = :'fixture_sale_id'::uuid
+                AND s.user_id = :'fixture_user_id'::uuid
+                AND s.tenant_id = :'fixture_tenant_id'::uuid
+                AND s.transaction_id = :'fixture_transaction_id'
+                AND st.user_id = s.user_id
+                AND st.is_legacy_unverified IS TRUE
+            )")"
+          if [ "$backfill_verified" != "t" ]; then
+            echo "Historical idempotency migration did not backfill the fixture sale with matching tenant/transaction IDs and is_legacy_unverified=true." >&2
+            exit 1
+          fi
+
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -v fixture_tenant_id="$fixture_tenant_id" \
+            -v fixture_user_id="$fixture_user_id" \
+            -v fixture_product_id="$fixture_product_id" \
+            -v fixture_sale_id="$fixture_sale_id" \
+            -v fixture_transaction_id="$fixture_transaction_id" <<'SQL'
+          DELETE FROM public.sales_transactions
+          WHERE tenant_id = :'fixture_tenant_id'::uuid
+            AND transaction_id = :'fixture_transaction_id';
+          DELETE FROM public.sales WHERE id = :'fixture_sale_id'::uuid;
+          DELETE FROM public.product_units WHERE product_id = :'fixture_product_id'::uuid;
+          DELETE FROM public.products WHERE id = :'fixture_product_id'::uuid;
+          DELETE FROM public.profiles WHERE id = :'fixture_user_id'::uuid;
+          DELETE FROM public.tenants WHERE id = :'fixture_tenant_id'::uuid;
+          DELETE FROM auth.users WHERE id = :'fixture_user_id'::uuid;
+          SQL
+
+          past_historical_migration=0
+          for migration in supabase/migrations/*.sql; do
+            if [ "$migration" = "$HISTORICAL_TRANSACTION_MIGRATION" ]; then
+              past_historical_migration=1
+              continue
+            fi
+            if [ "$past_historical_migration" = "1" ]; then
+              echo "Applying $migration"
+              psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
+            fi
+          done
+
+      - name: Verify migrated schema and database protections
+        run: |
+          set -euo pipefail
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            delete_function oid;
+            delete_action "char";
+          BEGIN
+            IF to_regclass('public.customers') IS NULL
+              OR to_regclass('public.sales_transactions') IS NULL
+              OR to_regclass('public.platform_admins') IS NULL
+              OR to_regclass('public.join_business_rate_limits') IS NULL THEN
+              RAISE EXCEPTION 'Required migration tables are missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'sales_transactions'
+                AND column_name IN ('tenant_id', 'transaction_id', 'user_id', 'request_hash', 'is_legacy_unverified')
+              GROUP BY table_schema, table_name HAVING count(*) = 5
+            ) THEN
+              RAISE EXCEPTION 'sales_transactions is missing required idempotency columns';
+            END IF;
+
+            SELECT c.confdeltype INTO delete_action
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid = c.conrelid
+            JOIN pg_namespace n ON n.oid = t.relnamespace
+            WHERE n.nspname = 'public' AND t.relname = 'credit_payments'
+              AND c.conname = 'credit_payments_sale_id_fkey';
+            IF delete_action IS DISTINCT FROM 'a' THEN
+              RAISE EXCEPTION 'credit_payments.sale_id must use ON DELETE NO ACTION, found %', delete_action;
+            END IF;
+
+            IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'sales_tenant_transaction_idx') THEN
+              RAISE EXCEPTION 'Missing sales_tenant_transaction_idx';
+            END IF;
+
+            SELECT p.oid INTO delete_function
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.proname = 'delete_sales_transaction'
+              AND pg_get_function_identity_arguments(p.oid) = 'p_sale_id uuid';
+            IF delete_function IS NULL OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = delete_function) THEN
+              RAISE EXCEPTION 'delete_sales_transaction(uuid) must exist as SECURITY DEFINER';
+            END IF;
+            IF has_function_privilege('anon', delete_function, 'EXECUTE')
+              OR NOT has_function_privilege('authenticated', delete_function, 'EXECUTE') THEN
+              RAISE EXCEPTION 'delete_sales_transaction(uuid) has incorrect EXECUTE permissions';
+            END IF;
+
+            IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'sales_transactions' AND c.relrowsecurity)
+              OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'sales_transactions' AND policyname = 'Users can view their own sales_transactions')
+              OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'customers' AND policyname = 'customers_tenant_select') THEN
+              RAISE EXCEPTION 'Required RLS policy or RLS enablement is missing';
+            END IF;
+          END $$;
+          SQL
+
+      - name: Run sale deletion database tests
+        run: npx vitest run src/__tests__/delete-sales-transaction.db.test.ts
+
+      - name: Run idempotency database tests
+        run: npx vitest run src/__tests__/sales-idempotency.db.test.ts
+
+      - name: Run tenant and credit-payment permission tests
+        run: npx vitest run src/__tests__/staff-permissions.db.test.ts
+
+      - name: Run accounting integration tests
+        run: npx vitest run src/__tests__/accounting.integration.test.ts
+
+      - name: Verify post-test idempotency and foreign-key consistency
+        run: |
+          set -euo pipefail
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF EXISTS (
+              SELECT 1
+              FROM public.credit_payments cp
+              LEFT JOIN public.sales s ON s.id = cp.sale_id
+              WHERE s.id IS NULL OR cp.tenant_id IS DISTINCT FROM s.tenant_id
+            ) THEN
+              RAISE EXCEPTION 'Credit-payment foreign-key or tenant consistency check failed';
+            END IF;
+
+            IF EXISTS (
+              SELECT 1
+              FROM public.sales s
+              LEFT JOIN public.sales_transactions st
+                ON st.tenant_id = s.tenant_id AND st.transaction_id = s.transaction_id
+              WHERE s.transaction_id IS NOT NULL
+                AND s.tenant_id IS NOT NULL
+                AND s.user_id IS NOT NULL
+                AND st.transaction_id IS NULL
+            ) THEN
+              RAISE EXCEPTION 'Eligible sales rows are missing idempotency records';
+            END IF;
+          END $$;
+          SQL
