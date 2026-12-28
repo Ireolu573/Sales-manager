@@ -48,6 +48,10 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         "SELECT set_config('request.jwt.claims', $1, true)",
         [userId ? JSON.stringify({ sub: userId }) : '']
       )
+      await db.query(
+        "SELECT set_config('request.jwt.claim.sub', $1, true)",
+        [userId ?? '']
+      )
       await db.query(`SET LOCAL ROLE ${role}`)
     }
 

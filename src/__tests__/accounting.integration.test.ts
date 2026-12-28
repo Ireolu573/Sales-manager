@@ -33,6 +33,7 @@ if (!DATABASE_URL) {
         const adminId = userRes.rows[0].id
 
         await client.query("SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, true)", [adminId])
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [adminId])
 
         // Create a product and unit
         const prodRes = await client.query("INSERT INTO public.products(name, unit_label, unit_price, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id", ['TestWidget', 'unit', 1000, tenantId])
@@ -87,6 +88,7 @@ if (!DATABASE_URL) {
         const userRes = await client.query("INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, true, $2) RETURNING id", ['admin2@example.com', tenantId])
         const adminId = userRes.rows[0].id
         await client.query("SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, true)", [adminId])
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [adminId])
 
         const prodRes = await client.query("INSERT INTO public.products(name, unit_label, unit_price, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id", ['AvgWidget', 'unit', 1000, tenantId])
         const productId = prodRes.rows[0].id
@@ -123,6 +125,7 @@ if (!DATABASE_URL) {
         const adminRes = await client.query("INSERT INTO public.profiles(id, email, is_admin, tenant_id) VALUES (gen_random_uuid(), $1, true, $2) RETURNING id", ['admin3@example.com', tenantId])
         const adminId = adminRes.rows[0].id
         await client.query("SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, true)", [adminId])
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [adminId])
 
         const prodRes = await client.query("INSERT INTO public.products(name, unit_label, unit_price, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id", ['ShortWidget', 'unit', 1000, tenantId])
         const productId = prodRes.rows[0].id
@@ -163,6 +166,7 @@ if (!DATABASE_URL) {
         // not for the payment record.
         await client.query('INSERT INTO auth.users(id, email) VALUES ($1, $2)', [adminId, 'admin4@example.com'])
         await client.query("SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, true)", [adminId])
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [adminId])
 
         const prodRes = await client.query("INSERT INTO public.products(name, unit_label, unit_price, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id", ['CreditWidget', 'unit', 1000, tenantId])
         const productId = prodRes.rows[0].id
@@ -206,6 +210,7 @@ if (!DATABASE_URL) {
 
         // set auth to adminA (belongs to tenantA)
         await client.query("SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, true)", [adminA])
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [adminA])
 
         // Create a product for tenant B
         const prodRes = await client.query("INSERT INTO public.products(name, unit_label, unit_price, tenant_id) VALUES ($1, $2, $3, $4) RETURNING id", ['CrossWidget', 'unit', 1000, tenantB])

@@ -28,6 +28,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
       client = new Client({ connectionString: TEST_DATABASE_URL })
       await client.connect()
       await client.query(`SELECT set_config('request.jwt.claims', '{}', false)`)
+      await client.query(`SELECT set_config('request.jwt.claim.sub', '', false)`)
     })
 
     afterAll(async () => {

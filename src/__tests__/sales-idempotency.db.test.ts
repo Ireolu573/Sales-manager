@@ -102,6 +102,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         "SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, false)",
         [userId]
       )
+      await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [userId])
       await db.query('SET ROLE authenticated')
       const ctx = await db.query('SELECT auth.uid() AS uid, public.current_tenant_id() AS tid')
       expect(ctx.rows[0].uid).toBe(userId)
@@ -109,6 +110,29 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         expect(ctx.rows[0].tid).toBe(expectedTenantId)
       }
     }
+
+    it('native auth.uid reads the JWT subject claim and returns NULL when it is absent', async () => {
+      await client.query('BEGIN')
+      try {
+        const userId = randomUUID()
+        await client.query(
+          "SELECT set_config('request.jwt.claims', $1, true)",
+          [JSON.stringify({ sub: userId, role: 'authenticated' })]
+        )
+        await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId])
+        await client.query('SET LOCAL ROLE authenticated')
+
+        const authenticatedUid = await client.query('SELECT auth.uid() AS uid')
+        expect(authenticatedUid.rows[0].uid).toBe(userId)
+
+        await client.query("SELECT set_config('request.jwt.claims', '{}', true)")
+        await client.query("SELECT set_config('request.jwt.claim.sub', '', true)")
+        const anonymousUid = await client.query('SELECT auth.uid() AS uid')
+        expect(anonymousUid.rows[0].uid).toBeNull()
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
 
     it('1. first submission creates expected sale rows and idempotency record', async () => {
       const f = await setupTenantFixture(client)
@@ -333,6 +357,7 @@ if (!TEST_DATABASE_URL || !isSafeLocalTarget) {
         "SELECT set_config('request.jwt.claims', json_build_object('sub', $1::text)::text, false)",
         [f.userAId]
       )
+      await client.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [f.userAId])
       await client.query(
         `INSERT INTO public.sales(user_id, tenant_id, product_id, item_name, unit_label, quantity, unit_price, sale_date, payment_method, transaction_id, base_quantity)
          VALUES (NULL, $1, $2, 'IdemWidgetA', 'unit', 2, 1000, '2026-12-01', 'cash', $3, 2)`,

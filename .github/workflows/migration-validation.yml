@@ -60,36 +60,97 @@ jobs:
           major="$(psql "$TEST_DATABASE_URL" -X -Atqc "SHOW server_version_num" | cut -c1-2)"
           test "$major" = "17" || { echo "Expected PostgreSQL 17, found major version $major." >&2; exit 1; }
 
+      - name: Verify auth.users fixture privileges
+        run: |
+          set -euo pipefail
+          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            connection_role text := current_user;
+            connection_is_superuser boolean;
+            auth_schema_usage boolean := false;
+            auth_users_insert boolean := false;
+            auth_users_delete boolean := false;
+          BEGIN
+            SELECT rolsuper
+            INTO connection_is_superuser
+            FROM pg_roles
+            WHERE rolname = connection_role;
+
+            IF to_regnamespace('auth') IS NOT NULL THEN
+              auth_schema_usage := has_schema_privilege(connection_role, 'auth', 'USAGE');
+            END IF;
+
+            IF to_regclass('auth.users') IS NOT NULL THEN
+              auth_users_insert := has_table_privilege(connection_role, 'auth.users', 'INSERT');
+              auth_users_delete := has_table_privilege(connection_role, 'auth.users', 'DELETE');
+            END IF;
+
+            RAISE NOTICE
+              'auth.users fixture preflight: current_user=%, rolsuper=%, auth_schema_usage=%, auth.users INSERT=%, auth.users DELETE=%',
+              connection_role,
+              connection_is_superuser,
+              auth_schema_usage,
+              auth_users_insert,
+              auth_users_delete;
+
+            IF NOT (auth_schema_usage AND auth_users_insert AND auth_users_delete) THEN
+              RAISE EXCEPTION
+                'Workflow connection role "%" cannot perform required auth.users fixture operations (requires auth schema USAGE, table INSERT, and table DELETE)',
+                connection_role;
+            END IF;
+          END $$;
+          SQL
+
       - name: Bootstrap Supabase test prerequisites
         run: |
           set -euo pipefail
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE SCHEMA IF NOT EXISTS auth;
-          CREATE SCHEMA IF NOT EXISTS extensions;
-          CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
           DO $$
+          DECLARE
+            expected_uid uuid := '00000000-0000-4000-8000-000000000001';
           BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-              CREATE ROLE anon NOLOGIN NOINHERIT;
+            IF to_regclass('auth.users') IS NULL OR to_regprocedure('auth.uid()') IS NULL THEN
+              RAISE EXCEPTION 'Supabase Postgres image must provide auth.users and auth.uid()';
             END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-              CREATE ROLE authenticated NOLOGIN NOINHERIT;
+
+            IF to_regnamespace('extensions') IS NULL
+              OR NOT EXISTS (
+                SELECT 1
+                FROM pg_extension e
+                JOIN pg_namespace n ON n.oid = e.extnamespace
+                WHERE e.extname = 'pgcrypto' AND n.nspname = 'extensions'
+              ) THEN
+              RAISE EXCEPTION 'Supabase Postgres image must provide the extensions schema and pgcrypto';
             END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-              CREATE ROLE service_role NOLOGIN NOINHERIT;
+
+            IF (SELECT count(*) FROM pg_roles
+                WHERE rolname IN ('anon', 'authenticated', 'service_role')) <> 3 THEN
+              RAISE EXCEPTION 'Supabase Postgres image is missing anon, authenticated, or service_role';
+            END IF;
+
+            IF NOT has_schema_privilege('anon', 'auth', 'USAGE')
+              OR NOT has_schema_privilege('authenticated', 'auth', 'USAGE')
+              OR NOT has_schema_privilege('service_role', 'auth', 'USAGE') THEN
+              RAISE EXCEPTION 'Supabase API roles must have USAGE on the auth schema';
+            END IF;
+
+            PERFORM set_config(
+              'request.jwt.claims',
+              jsonb_build_object('sub', expected_uid::text, 'role', 'authenticated')::text,
+              true
+            );
+            PERFORM set_config('request.jwt.claim.sub', expected_uid::text, true);
+            IF auth.uid() IS DISTINCT FROM expected_uid THEN
+              RAISE EXCEPTION 'Native auth.uid() did not return the configured JWT subject';
+            END IF;
+
+            PERFORM set_config('request.jwt.claims', '{}', true);
+            PERFORM set_config('request.jwt.claim.sub', '', true);
+            IF auth.uid() IS NOT NULL THEN
+              RAISE EXCEPTION 'Native auth.uid() must return NULL when the JWT subject is absent';
             END IF;
           END $$;
-          CREATE TABLE IF NOT EXISTS auth.users (
-            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-            email text
-          );
-          CREATE OR REPLACE FUNCTION auth.uid()
-          RETURNS uuid
-          LANGUAGE sql STABLE
-          AS $$
-            SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid;
-          $$;
-          GRANT USAGE ON SCHEMA public, auth, extensions TO anon, authenticated, service_role;
           SQL
 
       - name: Apply migrations and verify historical idempotency backfill
@@ -150,6 +211,7 @@ jobs:
             jsonb_build_object('sub', :'fixture_user_id')::text,
             false
           );
+          SELECT set_config('request.jwt.claim.sub', :'fixture_user_id', false);
 
           INSERT INTO public.sales (
             id, user_id, tenant_id, product_id, item_name, unit_label,
