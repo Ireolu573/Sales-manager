@@ -12,4 +12,4 @@ supabase/*
 !supabase/migrations/*.sql
 test
 .env.example
-                
+.local-backups/
