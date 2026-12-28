@@ -156,10 +156,23 @@ jobs:
       - name: Apply migrations and verify historical idempotency backfill
         run: |
           set -euo pipefail
+          export LC_ALL=C
 
           test -f "$HISTORICAL_TRANSACTION_MIGRATION" || {
             echo "Historical idempotency migration not found: $HISTORICAL_TRANSACTION_MIGRATION" >&2
             exit 1
+          }
+
+          apply_migration() {
+            local migration_path="$1"
+            echo "Applying migration: $migration_path"
+            if psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 -f "$migration_path"; then
+              return 0
+            else
+              local migration_status=$?
+              echo "Migration failed: $migration_path (psql exit $migration_status)." >&2
+              return "$migration_status"
+            fi
           }
 
           found_historical_migration=0
@@ -168,8 +181,7 @@ jobs:
               found_historical_migration=1
               break
             fi
-            echo "Applying $migration"
-            psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
+            apply_migration "$migration"
           done
           test "$found_historical_migration" = "1" || {
             echo "Historical idempotency migration was not found in the ordered migration list." >&2
@@ -184,7 +196,51 @@ jobs:
             exit 1
           fi
 
-          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+          fixture_cleanup_complete=0
+          cleanup_legacy_fixture() {
+            if [ "$fixture_cleanup_complete" = "1" ]; then
+              return 0
+            fi
+            if psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 \
+              -v fixture_tenant_id="$fixture_tenant_id" \
+              -v fixture_user_id="$fixture_user_id" \
+              -v fixture_product_id="$fixture_product_id" \
+              -v fixture_sale_id="$fixture_sale_id" \
+              -v fixture_transaction_id="$fixture_transaction_id" <<'SQL'
+          SELECT to_regclass('public.sales_transactions') IS NOT NULL AS fixture_idempotency_table_exists \gset
+          \if :fixture_idempotency_table_exists
+          DELETE FROM public.sales_transactions
+          WHERE tenant_id = :'fixture_tenant_id'::uuid
+            AND transaction_id = :'fixture_transaction_id';
+          \endif
+          DELETE FROM public.sales WHERE id = :'fixture_sale_id'::uuid;
+          DELETE FROM public.product_units WHERE product_id = :'fixture_product_id'::uuid;
+          DELETE FROM public.products WHERE id = :'fixture_product_id'::uuid;
+          DELETE FROM public.profiles WHERE id = :'fixture_user_id'::uuid;
+          DELETE FROM public.tenants WHERE id = :'fixture_tenant_id'::uuid;
+          DELETE FROM auth.users WHERE id = :'fixture_user_id'::uuid;
+          SQL
+            then
+              fixture_cleanup_complete=1
+              echo "Legacy backfill fixture cleanup completed."
+            else
+              local cleanup_status=$?
+              echo "Legacy backfill fixture cleanup failed (psql exit $cleanup_status)." >&2
+              return "$cleanup_status"
+            fi
+          }
+
+          cleanup_on_exit() {
+            local workflow_status=$?
+            trap - EXIT
+            if ! cleanup_legacy_fixture && [ "$workflow_status" -eq 0 ]; then
+              workflow_status=1
+            fi
+            exit "$workflow_status"
+          }
+          trap cleanup_on_exit EXIT
+
+          psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 \
             -v fixture_tenant_id="$fixture_tenant_id" \
             -v fixture_user_id="$fixture_user_id" \
             -v fixture_product_id="$fixture_product_id" \
@@ -231,15 +287,38 @@ jobs:
           );
           SQL
 
-          echo "Applying historical migration without a runner-owned transaction"
-          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$HISTORICAL_TRANSACTION_MIGRATION"
+          fixture_profile_exists="$(psql "$TEST_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
+            -v fixture_tenant_id="$fixture_tenant_id" \
+            -v fixture_user_id="$fixture_user_id" <<'SQL'
+          SELECT EXISTS (
+            SELECT 1
+            FROM public.profiles
+            WHERE id = :'fixture_user_id'::uuid
+              AND tenant_id = :'fixture_tenant_id'::uuid
+              AND is_admin IS TRUE
+          );
+          SQL
+          )"
+          if [ "$fixture_profile_exists" != "t" ]; then
+            echo "Legacy fixture setup failed: auth.users insert trigger did not create the expected tenant profile." >&2
+            exit 1
+          fi
 
-          backfill_verified="$(psql "$TEST_DATABASE_URL" -X -At -v ON_ERROR_STOP=1 \
+          echo "Applying historical migration without a runner-owned transaction"
+          if psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$HISTORICAL_TRANSACTION_MIGRATION"; then
+            :
+          else
+            historical_status=$?
+            echo "Historical migration failed: $HISTORICAL_TRANSACTION_MIGRATION (psql exit $historical_status)." >&2
+            exit "$historical_status"
+          fi
+
+          backfill_verified="$(psql "$TEST_DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 \
             -v fixture_tenant_id="$fixture_tenant_id" \
             -v fixture_user_id="$fixture_user_id" \
             -v fixture_sale_id="$fixture_sale_id" \
-            -v fixture_transaction_id="$fixture_transaction_id" \
-            -c "SELECT EXISTS (
+            -v fixture_transaction_id="$fixture_transaction_id" <<'SQL'
+          SELECT EXISTS (
               SELECT 1
               FROM public.sales s
               JOIN public.sales_transactions st
@@ -251,28 +330,16 @@ jobs:
                 AND s.transaction_id = :'fixture_transaction_id'
                 AND st.user_id = s.user_id
                 AND st.is_legacy_unverified IS TRUE
-            )")"
+          );
+          SQL
+          )"
           if [ "$backfill_verified" != "t" ]; then
-            echo "Historical idempotency migration did not backfill the fixture sale with matching tenant/transaction IDs and is_legacy_unverified=true." >&2
+            echo "Backfill assertion failed: $HISTORICAL_TRANSACTION_MIGRATION did not create exactly the expected legacy-unverified fixture transaction." >&2
             exit 1
           fi
 
-          psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
-            -v fixture_tenant_id="$fixture_tenant_id" \
-            -v fixture_user_id="$fixture_user_id" \
-            -v fixture_product_id="$fixture_product_id" \
-            -v fixture_sale_id="$fixture_sale_id" \
-            -v fixture_transaction_id="$fixture_transaction_id" <<'SQL'
-          DELETE FROM public.sales_transactions
-          WHERE tenant_id = :'fixture_tenant_id'::uuid
-            AND transaction_id = :'fixture_transaction_id';
-          DELETE FROM public.sales WHERE id = :'fixture_sale_id'::uuid;
-          DELETE FROM public.product_units WHERE product_id = :'fixture_product_id'::uuid;
-          DELETE FROM public.products WHERE id = :'fixture_product_id'::uuid;
-          DELETE FROM public.profiles WHERE id = :'fixture_user_id'::uuid;
-          DELETE FROM public.tenants WHERE id = :'fixture_tenant_id'::uuid;
-          DELETE FROM auth.users WHERE id = :'fixture_user_id'::uuid;
-          SQL
+          cleanup_legacy_fixture
+          trap - EXIT
 
           past_historical_migration=0
           for migration in supabase/migrations/*.sql; do
@@ -281,8 +348,7 @@ jobs:
               continue
             fi
             if [ "$past_historical_migration" = "1" ]; then
-              echo "Applying $migration"
-              psql "$TEST_DATABASE_URL" -X --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
+              apply_migration "$migration"
             fi
           done
 
